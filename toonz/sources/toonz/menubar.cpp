@@ -1,6 +1,9 @@
 
 
 #include "menubar.h"
+#include "atritobranding.h"
+#include "atritopanels.h"
+#include "atritowidgets.h"
 
 // Tnz6 includes
 #include "menubarcommandids.h"
@@ -41,6 +44,10 @@
 #include <QMouseEvent>
 #include <QHBoxLayout>
 #include <QMenuBar>
+#include <QMenu>
+#include "toonz/preferences.h"
+#include "toonzqt/gutil.h"
+#include <QPainter>
 #include <QShortcut>
 #include <QDesktopServices>
 #include <QCheckBox>
@@ -113,6 +120,33 @@ void RoomTabWidget::mousePressEvent(QMouseEvent *event) {
     m_clickedTabIndex = tabAt(event->pos());
     if (m_clickedTabIndex < 0) return;
     setCurrentIndex(m_clickedTabIndex);
+  }
+}
+
+//-----------------------------------------------------------------------------
+
+QSize RoomTabWidget::tabSizeHint(int index) const {
+  if (!isOneBitTheme()) return QTabBar::tabSizeHint(index);
+  const QFontMetrics metrics(Atrito::textFont(14));
+  return QSize(metrics.horizontalAdvance(tabText(index)) + 24 + 12, 34);
+}
+
+void RoomTabWidget::paintEvent(QPaintEvent *event) {
+  if (!isOneBitTheme()) {
+    QTabBar::paintEvent(event);
+    return;
+  }
+  QPainter p(this);
+  const QColor ink = Atrito::inkColor(), paper = Atrito::paperColor();
+  p.fillRect(rect(), paper);
+  p.setFont(Atrito::textFont(14));
+  for (int i = 0; i < count(); i++) {
+    const QRect box = tabRect(i).adjusted(6, 2, -2, -2);
+    const bool on   = i == currentIndex();
+    p.fillRect(box, on ? ink : paper);
+    Atrito::drawFrame(p, box, ink);
+    p.setPen(on ? paper : ink);
+    p.drawText(box, Qt::AlignCenter | Qt::TextSingleLine, tabText(i));
   }
 }
 
@@ -583,7 +617,7 @@ void TopBar::loadMenubar() {
   addMenuItem(cellsMenu, MI_FillEmptyCell);
 
   // Menu' PLAY
-  QMenu *playMenu = addMenu(ShortcutTree::tr("Play"), m_menuBar);
+  QMenu *playMenu = new QMenu(ShortcutTree::tr("Play"), m_menuBar);
   addMenuItem(playMenu, MI_Play);
   addMenuItem(playMenu, MI_Pause);
   addMenuItem(playMenu, MI_Loop);
@@ -605,7 +639,7 @@ void TopBar::loadMenubar() {
   addMenuItem(playMenu, MI_Link);
 
   // Menu' RENDER
-  QMenu *renderMenu = addMenu(ShortcutTree::tr("Render"), m_menuBar);
+  QMenu *renderMenu = new QMenu(ShortcutTree::tr("Render"), m_menuBar);
   addMenuItem(renderMenu, MI_PreviewSettings);
   addMenuItem(renderMenu, MI_Preview);
   // addMenuItem(renderMenu, MI_SavePreview);
@@ -618,7 +652,7 @@ void TopBar::loadMenubar() {
   addMenuItem(renderMenu, MI_FastRender);
 
   // Menu' SCAN CLEANUP
-  QMenu *scanCleanupMenu = addMenu(ShortcutTree::tr("Cleanup"), m_menuBar);
+  QMenu *scanCleanupMenu = new QMenu(ShortcutTree::tr("Cleanup"), m_menuBar);
   addMenuItem(scanCleanupMenu, MI_CleanupSettings);
   addMenuItem(scanCleanupMenu, MI_CleanupPreview);
   addMenuItem(scanCleanupMenu, MI_CameraTest);
@@ -626,6 +660,17 @@ void TopBar::loadMenubar() {
 
   // Menu' VIEW
   QMenu *viewMenu = addMenu(ShortcutTree::tr("View"), m_menuBar);
+
+  // Atrito Studio: less menus in the bar, with the same commands
+  m_menuBar->removeAction(sceneMenu->menuAction());
+  m_menuBar->insertMenu(viewMenu->menuAction(), sceneMenu);
+  levelMenu->addSeparator();
+  levelMenu->addMenu(scanCleanupMenu);
+  for (QAction *action : fileMenu->actions())
+    if (action->menu() == exportMenu) fileMenu->insertMenu(action, renderMenu);
+  viewMenu->addMenu(playMenu);
+  viewMenu->addSeparator();
+
   addMenuItem(viewMenu, MI_ViewTable);
   addMenuItem(viewMenu, MI_ViewCamera);
   addMenuItem(viewMenu, MI_ViewColorcard);
@@ -669,6 +714,14 @@ void TopBar::loadMenubar() {
 
   // Menu' WINDOWS
   QMenu *windowsMenu = addMenu(ShortcutTree::tr("Panels"), m_menuBar);
+  QAction *lockPanels = windowsMenu->addAction(tr("Travar os painéis no lugar"));
+  lockPanels->setCheckable(true);
+  lockPanels->setChecked(m_lockRoomCB->isChecked());
+  connect(lockPanels, SIGNAL(toggled(bool)), m_lockRoomCB,
+          SLOT(setChecked(bool)));
+  connect(m_lockRoomCB, SIGNAL(toggled(bool)), lockPanels,
+          SLOT(setChecked(bool)));
+  windowsMenu->addSeparator();
   // QMenu *workspaceMenu = windowsMenu->addMenu(tr("Workspace"));
   //{
   //  addMenuItem(workspaceMenu, MI_DockingCheck);
@@ -712,6 +765,8 @@ void TopBar::loadMenubar() {
   addMenuItem(windowsMenu, MI_StartupPopup);
   addMenuItem(windowsMenu, MI_OpenGuidedDrawingControls);
   addMenuItem(windowsMenu, MI_OpenLayersPanel);
+  addMenuItem(windowsMenu, MI_OpenBrushPanel);
+  addMenuItem(windowsMenu, MI_OpenColorPanel);
   addMenuItem(windowsMenu, MI_OpenAlignmentPanel);
   addMenuItem(windowsMenu, MI_OpenCustomPanels);
   // windowsMenu->addSeparator();
@@ -798,8 +853,18 @@ TopBar::TopBar(QWidget *parent) : QToolBar(parent) {
 
   QHBoxLayout *mainLayout = new QHBoxLayout();
   mainLayout->setSpacing(0);
-  mainLayout->setContentsMargins(0, 0, 0, 0);
+  mainLayout->setContentsMargins(12, 0, 12, 0);
+  m_containerFrame->setFixedHeight(52);
   {
+    m_logo = new QLabel(this);
+    mainLayout->addWidget(m_logo);
+    mainLayout->addSpacing(10);
+    QLabel *name = new QLabel(Atrito::appName(), this);
+    name->setObjectName("TopBarName");
+    name->setFont(Atrito::titleFont(13));
+    mainLayout->addWidget(name);
+    mainLayout->addSpacing(12);
+
     QVBoxLayout *menuLayout = new QVBoxLayout();
     menuLayout->setSpacing(0);
     menuLayout->setContentsMargins(0, 0, 0, 0);
@@ -810,11 +875,35 @@ TopBar::TopBar(QWidget *parent) : QToolBar(parent) {
     }
     mainLayout->addLayout(menuLayout);
     mainLayout->addStretch(1);
+    mainLayout->addWidget(new FunctionSearch(this));
+    mainLayout->addStretch(1);
     mainLayout->addWidget(m_messageLabel, 0);
     mainLayout->addSpacing(2);
     mainLayout->addWidget(m_roomTabBar, 0);
     mainLayout->addSpacing(2);
     mainLayout->addWidget(m_lockRoomCB, 0);
+    m_lockRoomCB->hide();  // it is in the menu of the panels
+    mainLayout->addSpacing(14);
+    AtritoButton *exportButton = new AtritoButton(tr("Exportar"), this);
+    exportButton->setDoubleFrame(true);
+    mainLayout->addWidget(exportButton);
+    connect(exportButton, &QAbstractButton::clicked, this, [exportButton]() {
+      QMenu menu(exportButton);
+      const struct {
+        const char *m_command;
+        QString m_name;
+      } items[] = {{MI_FastRender, tr("Vídeo MP4, direto")},
+                   {MI_OutputSettings, tr("Escolher formato e tamanho...")},
+                   {MI_ExportCurrentScene, tr("Cena para outro projeto...")}};
+      for (const auto &item : items) {
+        QAction *command = CommandManager::instance()->getAction(item.m_command);
+        if (!command) continue;
+        QAction *action = menu.addAction(item.m_name);
+        action->setEnabled(command->isEnabled());
+        QObject::connect(action, SIGNAL(triggered()), command, SLOT(trigger()));
+      }
+      menu.exec(exportButton->mapToGlobal(QPoint(0, exportButton->height() + 4)));
+    });
   }
   m_containerFrame->setLayout(mainLayout);
   addWidget(m_containerFrame);
@@ -823,6 +912,18 @@ TopBar::TopBar(QWidget *parent) : QToolBar(parent) {
   ret      = ret && connect(m_lockRoomCB, SIGNAL(toggled(bool)), m_roomTabBar,
                        SLOT(setIsLocked(bool)));
   assert(ret);
+}
+
+//-----------------------------------------------------------------------------
+
+void TopBar::paintEvent(QPaintEvent *e) {
+  // the symbol follows the theme
+  const bool light = Preferences::instance()->getIconTheme();
+  if (m_logo->pixmap() == nullptr || m_logo->property("light") != light) {
+    m_logo->setProperty("light", light);
+    m_logo->setPixmap(Atrito::symbol(QSize(30, 30), light));
+  }
+  QToolBar::paintEvent(e);
 }
 
 //-----------------------------------------------------------------------------

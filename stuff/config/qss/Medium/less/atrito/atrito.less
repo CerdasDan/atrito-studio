@@ -223,7 +223,8 @@ TPanelTitleBar {
   }
 }
 
-#toolGrid, #toolGridArea, #LayersPane, #LayersScrollArea {
+#toolGrid, #toolGridArea, #LayersPane, #LayersScrollArea, #BrushPane,
+#BrushScrollArea, #BrushContent, #ColorPane, #ColorScrollArea {
   background-color: @paper;
 }
 
@@ -330,7 +331,14 @@ XsheetViewer {
   border-bottom: 2 solid #ffffff;
 }
 
+#TimelineFoot {
+  background-color: #000000;
+  border: 0;
+  border-right: 2 solid #ffffff;
+}
+
 #TimelineFrame {
+  font-weight: bold;
   background-color: transparent;
   color: @ink;
 }
@@ -341,5 +349,72 @@ XsheetViewer {
   color: @ink;
   &:hover {
     text-decoration: underline;
+  }
+}
+
+// Topo
+#TopBarName {
+  background-color: transparent;
+  color: @ink;
+}
+
+#TopBar QMenuBar {
+  font-size: 15px;
+  &::item {
+    padding: 6 9 6 9;
+  }
+}
+
+#FunctionSearch {
+  border: 2 solid @ink;
+  background-color: @paper;
+  color: @ink;
+  padding: 0 8;
+}
+
+#FunctionList {
+  background-color: @paper;
+  border: 2 solid @ink;
+  color: @ink;
+  &::item {
+    height: 26;
+    padding-left: 8;
+    &:selected, &:hover {
+      background-color: @ink;
+      color: @paper;
+    }
+  }
+}
+
+// Painéis Pincel e Cor
+#BrushContent, #BrushContent QWidget, #ColorPane QLabel {
+  background-color: @paper;
+  color: @ink;
+}
+
+#ColorTitle {
+  font-weight: bold;
+}
+
+#AtritoField {
+  background-color: @paper;
+  border: 2 solid @ink;
+  border-radius: 0;
+  color: @ink;
+  padding: 0 4;
+  &:disabled {
+    border-color: @off;
+    color: @off;
+  }
+}
+
+#BrushScrollArea QScrollBar:vertical, #ColorScrollArea QScrollBar:vertical,
+#LayersScrollArea QScrollBar:vertical {
+  width: 8;
+  &::handle {
+    margin: 0;
+  }
+  &::add-line, &::sub-line {
+    height: 0;
   }
 }

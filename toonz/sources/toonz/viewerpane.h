@@ -33,11 +33,15 @@ enum VP_Parts {
   VPPARTS_FRAMESLIDER = 0x2,
   VPPARTS_TOOLBAR     = 0x4,
   VPPARTS_TOOLOPTIONS = 0x8,
-  VPPARTS_End         = 0x10,
+  VPPARTS_DRAWBAR     = 0x10,  // Atrito Studio
+  VPPARTS_End         = 0x20,
 
   VPPARTS_ALL       = VPPARTS_PLAYBAR | VPPARTS_FRAMESLIDER,
   VPPARTS_COMBO_ALL = VPPARTS_ALL | VPPARTS_TOOLBAR | VPPARTS_TOOLOPTIONS
 };
+
+class ToolOptions;
+class ViewerBar;
 
 class BaseViewerPanel : public QFrame,
                         public FlipConsoleOwner,
@@ -56,6 +60,10 @@ protected:
   TPanelTitleBarButton *m_symmetryButton, *m_perspectiveButton;
   bool m_onionSkinActive = false;
   UINT m_visiblePartsFlag;
+  // Atrito Studio
+  ViewerBar *m_drawBar         = nullptr;
+  ToolOptions *m_toolOptionBar = nullptr;
+  QList<QWidget *> m_titleButtons;
   bool m_playSound     = true;
   bool m_hasSoundtrack = false;
   bool m_playing       = false;
@@ -109,6 +117,8 @@ protected:
 public slots:
 
   void changeWindowTitle();
+  void updateToolOptionBar();
+  void onMoreClicked();
   void updateFrameRange();
   void onSceneChanged();
   void onXshLevelSwitched(TXshLevel *);

@@ -363,6 +363,7 @@ void ToolOptionControlBuilder::visit(TStylusProperty *p) {
   ToolOptionStylusConfigButton *obj =
       new ToolOptionStylusConfigButton(m_panel, m_tool, p);
   obj->setToolTip(p->getQStringName());
+  obj->setProperty("atrito", QString::fromStdString(p->getName()));
 
   // This should be following another control.  Remove space item added after
   // last control
@@ -382,6 +383,7 @@ void ToolOptionControlBuilder::visit(TBrushTipProperty *p) {
   ToolOptionBrushTipButton *obj =
       new ToolOptionBrushTipButton(m_panel, m_tool, p);
   obj->setToolTip(p->getQStringName());
+  obj->setProperty("atrito", QString::fromStdString(p->getName()));
 
   hLayout()->addWidget(obj, 100);
   m_panel->addControl(obj);
@@ -3132,6 +3134,10 @@ BrushToolOptionsBox::BrushToolOptionsBox(QWidget *parent, TTool *tool,
   // Preset +/- buttons
   m_addPresetButton    = new QPushButton(QString("+"));
   m_removePresetButton = new QPushButton(QString("-"));
+
+  // the Brush panel of Atrito Studio uses them
+  m_addPresetButton->setProperty("atrito", "addPreset");
+  m_removePresetButton->setProperty("atrito", "removePreset");
 
   m_addPresetButton->setFixedSize(QSize(20, 20));
   m_removePresetButton->setFixedSize(QSize(20, 20));

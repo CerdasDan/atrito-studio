@@ -20,7 +20,7 @@
 namespace Atrito {
 
 inline QString appName() { return QStringLiteral("Atrito Studio"); }
-inline QString appVersion() { return QStringLiteral("0.5"); }
+inline QString appVersion() { return QStringLiteral("0.6"); }
 inline QString fullName() { return appName() + " " + appVersion(); }
 
 // Boldonse for titles, Aleo for running text
@@ -35,6 +35,12 @@ inline QFont font(const QString &family, int pixelSize) {
 }
 inline QFont titleFont(int pixelSize) { return font("Boldonse", pixelSize); }
 inline QFont textFont(int pixelSize) { return font("Aleo", pixelSize); }
+
+inline QPixmap symbol(const QSize &size, bool lightTheme) {
+  return QIcon(lightTheme ? ":Resources/atrito/simbolo.svg"
+                          : ":Resources/atrito/simbolo_negativo.svg")
+      .pixmap(size);
+}
 
 // The logo is only ever black or white. lightTheme: the theme uses dark icons
 inline QPixmap logo(const QSize &size, bool lightTheme) {
@@ -57,6 +63,7 @@ class BrandTranslator final : public QTranslator {
         {"StopMotion", "Stop motion"},
         {"Browser", "Arquivos"},
         {"Level", "Camada"},
+        {"Render", "Renderizar"},
         {"Cells", "Quadro"},
         {"&Style Editor", "Cor"},
         {"Style Editor", "Cor"},

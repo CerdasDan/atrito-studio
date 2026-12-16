@@ -677,7 +677,7 @@ class XsheetViewer final : public QFrame, public SaveLoadQSettings {
 
   // Atrito Studio
   TimelineBar *m_timelineBar;
-  QWidget *m_timelineCorner;
+  QWidget *m_timelineCorner, *m_timelineFoot;
   bool m_rowLayers;  // the positions in the row of a folder are its layer's
   int m_lockedLayer;
 

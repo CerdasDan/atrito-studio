@@ -1,6 +1,8 @@
 
 
 #include "toolbar.h"
+#include "atritobranding.h"
+#include "atritowidgets.h"
 #include "tapp.h"
 #include "pane.h"
 #include "floatingpanelcommand.h"
@@ -118,6 +120,22 @@ public:
       : QToolButton(parent), m_info(info) {}
 
 protected:
+  void paintEvent(QPaintEvent *) override {
+    QPainter p(this);
+    const bool on   = isChecked() || isDown();
+    const QRect box = rect().adjusted(2, 2, -2, -2);
+    const QColor ink =
+        isEnabled() ? Atrito::inkColor() : QColor(0x75, 0x75, 0x75);
+    p.fillRect(box, on             ? ink
+                    : underMouse() ? Atrito::hoverColor()
+                                   : Atrito::paperColor());
+    Atrito::drawFrame(p, box, ink);
+    QRect area(QPoint(), iconSize());
+    area.moveCenter(box.center());
+    icon().paint(&p, area, Qt::AlignCenter,
+                 isEnabled() ? QIcon::Normal : QIcon::Disabled,
+                 on ? QIcon::On : QIcon::Off);
+  }
   bool event(QEvent *e) override {
     if (e->type() != QEvent::ToolTip) return QToolButton::event(e);
     const QString shortcut =
@@ -360,9 +378,9 @@ void Toolbar::fillGrid(const QList<QAction *> &tools) {
   QWidget *content = new QWidget;
   content->setObjectName("toolGrid");
   QGridLayout *layout = new QGridLayout(content);
-  layout->setContentsMargins(6, 4, 6, 6);
-  layout->setHorizontalSpacing(4);
-  layout->setVerticalSpacing(4);
+  layout->setContentsMargins(6, 6, 6, 6);
+  layout->setHorizontalSpacing(6);
+  layout->setVerticalSpacing(6);
   layout->setAlignment(Qt::AlignLeft | Qt::AlignTop);
 
   int row = 0;
@@ -374,6 +392,9 @@ void Toolbar::fillGrid(const QList<QAction *> &tools) {
       if (count == 0) {
         QLabel *label = new QLabel(tr(group.m_name), content);
         label->setObjectName("toolGroupLabel");
+        QFont font = Atrito::textFont(14);
+        font.setBold(true);
+        label->setFont(font);
         layout->addWidget(label, row++, 0, 1, 3);
       }
       ToolGridButton *button = new ToolGridButton(content, info);
@@ -381,7 +402,7 @@ void Toolbar::fillGrid(const QList<QAction *> &tools) {
       button->setDefaultAction(action);
       button->setToolButtonStyle(Qt::ToolButtonIconOnly);
       button->setIconSize(QSize(20, 20));
-      button->setFixedSize(34, 34);
+      button->setFixedSize(36, 36);
       button->setFocusPolicy(Qt::NoFocus);
       layout->addWidget(button, row + count / 3, count % 3);
       count++;
@@ -478,7 +499,7 @@ void Toolbar::updateOrientation(bool isVertical) {
 
   m_isVertical = isVertical;
 
-  const int barWidth   = hasGroups() ? 130 : 34;
+  const int barWidth   = hasGroups() ? 136 : 34;
   const int panelWidth = barWidth + 10;
 
   if (!m_isViewerToolbar) {

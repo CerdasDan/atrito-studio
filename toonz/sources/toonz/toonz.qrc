@@ -742,6 +742,8 @@
 		<file>Resources/shear.png</file>
 		<file>Resources/atrito/abertura.svg</file>
 		<file>Resources/atrito/logo_principal.svg</file>
+		<file>Resources/atrito/simbolo.svg</file>
+		<file>Resources/atrito/simbolo_negativo.svg</file>
 		<file>Resources/atrito/logo_principal_negativo.svg</file>
 		<file>Resources/atrito/Boldonse-Regular.ttf</file>
 		<file>Resources/atrito/Aleo-Regular.ttf</file>

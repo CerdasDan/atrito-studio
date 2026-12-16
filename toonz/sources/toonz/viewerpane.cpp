@@ -72,6 +72,9 @@
 #include <QSettings>
 
 #include "viewerpane.h"
+#include "atritopanels.h"
+#include "atritowidgets.h"
+#include "tools/tooloptions.h"
 
 using namespace DVGui;
 
@@ -206,6 +209,11 @@ void BaseViewerPanel::updateShowHide() {
   // flip console
   m_flipConsole->showHidePlaybar(m_visiblePartsFlag & VPPARTS_PLAYBAR);
   m_flipConsole->showHideFrameSlider(m_visiblePartsFlag & VPPARTS_FRAMESLIDER);
+  const bool drawBar = m_visiblePartsFlag & VPPARTS_DRAWBAR;
+  if (m_drawBar) m_drawBar->setVisible(drawBar);
+  // they are in the menu of the bar
+  for (QWidget *button : m_titleButtons) button->setVisible(!drawBar);
+  updateToolOptionBar();
   update();
 }
 
@@ -407,6 +415,8 @@ void BaseViewerPanel::hideEvent(QHideEvent *event) {
 
 void BaseViewerPanel::initializeTitleBar(TPanelTitleBar *titleBar) {
   bool ret = true;
+  const QList<TPanelTitleBarButton *> oldButtons =
+      titleBar->findChildren<TPanelTitleBarButton *>();
 
   TPanelTitleBarButtonSet *viewModeButtonSet;
   m_referenceModeBs = viewModeButtonSet = new TPanelTitleBarButtonSet();
@@ -540,6 +550,11 @@ void BaseViewerPanel::initializeTitleBar(TPanelTitleBar *titleBar) {
 
   // ret = ret && connect(m_subcameraPreviewButton, SIGNAL(toggled(bool)),
   //                      SLOT(enableSubCameraPreview(bool)));
+
+  for (TPanelTitleBarButton *button :
+       titleBar->findChildren<TPanelTitleBarButton *>())
+    if (!oldButtons.contains(button)) m_titleButtons.append(button);
+  updateShowHide();
 
   assert(ret);
 }
@@ -706,6 +721,14 @@ void BaseViewerPanel::changeWindowTitle() {  // �v�m�F
   ToonzScene *scene = app->getCurrentScene()->getScene();
   if (!scene) return;
   if (!parentWidget()) return;
+  if (m_visiblePartsFlag & VPPARTS_DRAWBAR) {
+    // Atrito Studio: the rest is in the timeline and in the bars
+    QString title = QString::fromStdWString(scene->getSceneName());
+    if (title.isEmpty()) title = tr("Untitled");
+    if (app->getCurrentScene()->getDirtyFlag()) title += "*";
+    parentWidget()->setWindowTitle(title);
+    return;
+  }
   int frame = app->getCurrentFrame()->getFrame();
 
   // put the titlebar texts in this string
@@ -990,6 +1013,58 @@ void BaseViewerPanel::changeSceneFps(int value) {
 
 //-----------------------------------------------------------------------------
 
+void BaseViewerPanel::updateToolOptionBar() {
+  if (!m_toolOptionBar) return;
+  TTool *tool = TApp::instance()->getCurrentTool()->getTool();
+  m_toolOptionBar->setVisible((m_visiblePartsFlag & VPPARTS_DRAWBAR) && tool &&
+                              !BrushPane::hasOptions(tool));
+}
+
+//-----------------------------------------------------------------------------
+// What was in the title bar and in the console of the viewer
+
+void BaseViewerPanel::onMoreClicked() {
+  QMenu menu(this);
+  auto command = [&](const char *id) {
+    if (QAction *action = CommandManager::instance()->getAction(id))
+      menu.addAction(action);
+  };
+  command(MI_ToggleViewerPreview);
+  command(MI_ToggleViewerSubCameraPreview);
+  menu.addSeparator();
+  const struct {
+    int m_mode;
+    QString m_name;
+  } modes[] = {{SceneViewer::NORMAL_REFERENCE, tr("Camera Stand View")},
+               {SceneViewer::CAMERA_REFERENCE, tr("Camera View")},
+               {SceneViewer::CAMERA3D_REFERENCE, tr("3D View")}};
+  for (const auto &mode : modes) {
+    QAction *action = menu.addAction(mode.m_name);
+    const int which = mode.m_mode;
+    connect(action, &QAction::triggered, m_sceneViewer,
+            [this, which]() { m_sceneViewer->setReferenceMode(which); });
+  }
+  menu.addSeparator();
+  command(MI_SafeArea);
+  command(MI_FieldGuide);
+  command(MI_ShowSymmetryGuide);
+  command(MI_ShowPerspectiveGrids);
+  command(MI_ViewCamera);
+  command(MI_ViewRuler);
+  menu.addSeparator();
+  command(MI_Loop);
+  command(MI_PingPong);
+  QAction *console = menu.addAction(tr("Playback Controls"));
+  console->setCheckable(true);
+  console->setChecked(m_visiblePartsFlag & VPPARTS_PLAYBAR);
+  connect(console, &QAction::triggered, this, [this]() {
+    setVisiblePartsFlag(m_visiblePartsFlag ^ VPPARTS_PLAYBAR);
+  });
+  menu.exec(QCursor::pos());
+}
+
+//-----------------------------------------------------------------------------
+
 void BaseViewerPanel::setVisiblePartsFlag(UINT flag) {
   m_visiblePartsFlag = flag;
   updateShowHide();
@@ -1151,6 +1226,19 @@ SceneViewerPanel::SceneViewerPanel(QWidget *parent, Qt::WindowFlags flags)
     viewerL->setColumnStretch(1, 1);
     m_mainLayout->insertLayout(0, viewerL, 1);
   }
+  // Atrito Studio: the options that do not fit in the Brush panel, above the
+  // drawing, and the bar under it
+  m_toolOptionBar = new ToolOptions;
+  m_toolOptionBar->setParent(this);
+  m_toolOptionBar->setFixedHeight(36);
+  m_toolOptionBar->hide();
+  m_mainLayout->insertWidget(0, m_toolOptionBar);
+  m_drawBar = new ViewerBar(this, m_sceneViewer);
+  m_mainLayout->insertWidget(2, m_drawBar);
+  connect(TApp::instance()->getCurrentTool(), SIGNAL(toolSwitched()), this,
+          SLOT(updateToolOptionBar()));
+  connect(m_drawBar->moreButton(), SIGNAL(clicked()), this,
+          SLOT(onMoreClicked()));
   setLayout(m_mainLayout);
   // initial state of the parts
   m_visiblePartsFlag = VPPARTS_ALL;

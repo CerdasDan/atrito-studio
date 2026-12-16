@@ -11,7 +11,8 @@
 
 class QLabel;
 class QLineEdit;
-class QPushButton;
+class AtritoButton;
+class AtritoSlider;
 class QScrollArea;
 class QSlider;
 class QSpinBox;
@@ -94,9 +95,9 @@ class LayersPane final : public QFrame {
   LayerList *m_list;
   QWidget *m_options;
   QLabel *m_opacityLabel;
-  QSlider *m_opacitySlider;
+  AtritoSlider *m_opacitySlider;
   QSpinBox *m_opacityField;
-  QPushButton *m_looseButton, *m_outOfVideoButton;
+  AtritoButton *m_looseButton, *m_clipButton;
   int m_oldOpacity;  // when the slider was pressed, or -1
 
 public:
@@ -117,6 +118,7 @@ private slots:
   void onOpacityMoved(int);
   void onOpacityReleased();
   void onOpacityTyped();
+  void onClipClicked();
 };
 
 #endif  // LAYERSPANEL_INCLUDED

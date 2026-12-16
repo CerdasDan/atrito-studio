@@ -1051,36 +1051,6 @@ TopToBottomOrientation::TopToBottomOrientation() {
   addRect(PredefinedRect::FOOTER_NOTE_AREA, noteArea);
   addRect(PredefinedRect::FOOTER_NOTE_OBJ_AREA, noteArea.adjusted(1, 0, 0, 0));
 
-  // Atrito Studio: the timeline only has names and drawings. Eye, lock and the
-  // other options of a layer are in the Layers panel, and the onion skin marks
-  // take the bottom of the ruler.
-  for (PredefinedRect which :
-       {PredefinedRect::PANEL_EYE, PredefinedRect::PANEL_PREVIEW_LAYER,
-        PredefinedRect::PANEL_LOCK, PredefinedRect::PANEL_LAYER_NAME,
-        PredefinedRect::EYE_AREA, PredefinedRect::EYE,
-        PredefinedRect::PREVIEW_LAYER_AREA, PredefinedRect::PREVIEW_LAYER,
-        PredefinedRect::UNIFIEDVIEW_LAYER_AREA,
-        PredefinedRect::UNIFIEDVIEW_LAYER, PredefinedRect::LOCK_AREA,
-        PredefinedRect::LOCK, PredefinedRect::CAMERA_LOCK_AREA,
-        PredefinedRect::CAMERA_LOCK, PredefinedRect::CONFIG_AREA,
-        PredefinedRect::CONFIG, PredefinedRect::CAMERA_CONFIG_AREA,
-        PredefinedRect::CAMERA_CONFIG, PredefinedRect::BUTTONS_AREA,
-        PredefinedRect::FILTER_COLOR, PredefinedRect::CLIPPING_MASK_AREA,
-        PredefinedRect::PEGBAR_NAME, PredefinedRect::PARENT_HANDLE_NAME,
-        PredefinedRect::ONION, PredefinedRect::ONION_DOT_FIXED,
-        PredefinedRect::ONION_FIXED_DOT_AREA})
-    addRect(which, QRect());
-  QRect onionArea(0, 21, CELL_WIDTH, 7);
-  addRect(PredefinedRect::ONION_AREA, onionArea);
-  addRect(PredefinedRect::ONION_DOT_AREA, onionArea);
-  addRect(PredefinedRect::ONION_DOT,
-          QRect((CELL_WIDTH - 6) / 2, onionArea.top(), 6, 6));
-  addRect(PredefinedRect::SHIFTTRACE_DOT_AREA, QRect(0, 16, CELL_WIDTH, 12));
-  addRect(PredefinedRect::SHIFTTRACE_DOT,
-          QRect((CELL_WIDTH - SHIFTTRACE_DOT_SIZE) / 2, 16, SHIFTTRACE_DOT_SIZE,
-                SHIFTTRACE_DOT_SIZE));
-  addRect(PredefinedRect::PLAY_RANGE, QRect(0, 0, CELL_WIDTH, PLAY_MARKER_SIZE));
-
   //
   // Lines
   //
@@ -1634,6 +1604,36 @@ LeftToRightOrientation::LeftToRightOrientation(QString layout) {
   addFlag(PredefinedFlag::CAMERA_ICON_VISIBLE, true);
   addFlag(PredefinedFlag::VOLUME_AREA_VERTICAL, false);
   addFlag(PredefinedFlag::NOTE_AREA_IN_POPUP, false);
+
+  // Atrito Studio: the timeline only has names and drawings. Eye, lock and the
+  // other options of a layer are in the Layers panel, and the onion skin marks
+  // take the bottom of the ruler.
+  for (PredefinedRect which :
+       {PredefinedRect::PANEL_EYE, PredefinedRect::PANEL_PREVIEW_LAYER,
+        PredefinedRect::PANEL_LOCK, PredefinedRect::PANEL_LAYER_NAME,
+        PredefinedRect::EYE_AREA, PredefinedRect::EYE,
+        PredefinedRect::PREVIEW_LAYER_AREA, PredefinedRect::PREVIEW_LAYER,
+        PredefinedRect::UNIFIEDVIEW_LAYER_AREA,
+        PredefinedRect::UNIFIEDVIEW_LAYER, PredefinedRect::LOCK_AREA,
+        PredefinedRect::LOCK, PredefinedRect::CAMERA_LOCK_AREA,
+        PredefinedRect::CAMERA_LOCK, PredefinedRect::CONFIG_AREA,
+        PredefinedRect::CONFIG, PredefinedRect::CAMERA_CONFIG_AREA,
+        PredefinedRect::CAMERA_CONFIG, PredefinedRect::BUTTONS_AREA,
+        PredefinedRect::FILTER_COLOR, PredefinedRect::CLIPPING_MASK_AREA,
+        PredefinedRect::PEGBAR_NAME, PredefinedRect::PARENT_HANDLE_NAME,
+        PredefinedRect::ONION, PredefinedRect::ONION_DOT_FIXED,
+        PredefinedRect::ONION_FIXED_DOT_AREA})
+    addRect(which, QRect());
+  QRect onionArea(0, 21, CELL_WIDTH, 7);
+  addRect(PredefinedRect::ONION_AREA, onionArea);
+  addRect(PredefinedRect::ONION_DOT_AREA, onionArea);
+  addRect(PredefinedRect::ONION_DOT,
+          QRect((CELL_WIDTH - 6) / 2, onionArea.top(), 6, 6));
+  addRect(PredefinedRect::SHIFTTRACE_DOT_AREA, QRect(0, 16, CELL_WIDTH, 12));
+  addRect(PredefinedRect::SHIFTTRACE_DOT,
+          QRect((CELL_WIDTH - SHIFTTRACE_DOT_SIZE) / 2, 16, SHIFTTRACE_DOT_SIZE,
+                SHIFTTRACE_DOT_SIZE));
+  addRect(PredefinedRect::PLAY_RANGE, QRect(0, 0, CELL_WIDTH, PLAY_MARKER_SIZE));
 
   //
   // Lines

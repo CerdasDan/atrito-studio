@@ -48,6 +48,10 @@ public:
 protected:
   void swapIndex(int firstIndex, int secondIndex);
 
+  // Atrito Studio: the buttons of the approved design
+  QSize tabSizeHint(int index) const override;
+  void paintEvent(QPaintEvent *event) override;
+
   void mousePressEvent(QMouseEvent *event) override;
   void mouseMoveEvent(QMouseEvent *event) override;
   void mouseReleaseEvent(QMouseEvent *event) override;
@@ -149,6 +153,7 @@ class TopBar final : public QToolBar {
   QMenuBar *m_menuBar;
   QCheckBox *m_lockRoomCB;
   QLabel *m_messageLabel;
+  QLabel *m_logo;  // Atrito Studio
 
 public:
   TopBar(QWidget *parent);
@@ -168,6 +173,7 @@ public slots:
   void setMessage(QString message);
 
 protected:
+  void paintEvent(QPaintEvent *) override;
   /*--  右クリックで消えないようにする--*/
   void contextMenuEvent(QContextMenuEvent *event) override { event->accept(); }
 };

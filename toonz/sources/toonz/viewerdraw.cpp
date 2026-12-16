@@ -723,6 +723,20 @@ void ViewerDraw::drawCamera(unsigned long flags, double pixelSize) {
 
   TRectD rect = getCameraRect();
 
+  if (!cameraRef && !camera3d && !subcamera && isOneBitTheme()) {
+    // Atrito Studio: the frame of the paper, black, white and black
+    for (int i = 2; i >= 0; i--) {
+      const double d = 2 * (i + 1) * pixelSize;
+      const TRectD r = rect.enlarge(d), in = rect.enlarge(d - 2 * pixelSize);
+      tglColor(i == 1 ? TPixel32::White : TPixel32::Black);
+      tglFillRect(r.x0, r.y0, r.x1, in.y0);
+      tglFillRect(r.x0, in.y1, r.x1, r.y1);
+      tglFillRect(r.x0, in.y0, in.x0, in.y1);
+      tglFillRect(in.x1, in.y0, r.x1, in.y1);
+    }
+    return;
+  }
+
   if (cameraRef) {
     glColor3d(1.0, 0.0, 1.0);
     glLineStipple(1, 0xFFFC);

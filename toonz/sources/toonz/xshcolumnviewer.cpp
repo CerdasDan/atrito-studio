@@ -2612,7 +2612,7 @@ void ColumnArea::toggleFolderStatus(TXshColumn *column) {
   int currentIndex = app->getCurrentColumn()->getColumnIndex();
   ColumnFan *columnFan = xsh->getColumnFan(m_viewer->orientation());
 
-  if (!columnFan->isVisible(currentIndex))
+  if (!columnFan->isVisible(columnFan->getShownColumn(currentIndex)))
     m_viewer->setCurrentColumn(folderIndex);
 
   app->getCurrentXsheet()->notifyXsheetChanged();

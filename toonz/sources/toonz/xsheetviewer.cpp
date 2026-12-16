@@ -260,6 +260,7 @@ XsheetViewer::XsheetViewer(QWidget *parent, Qt::WindowFlags flags)
     , m_timelineBodyOffset(0)
     , m_timelineBar(nullptr)
     , m_timelineCorner(nullptr)
+    , m_timelineFoot(nullptr)
     , m_rowLayers(false)
     , m_lockedLayer(-1) {
   m_xsheetLayout = Preferences::instance()->getLoadedXsheetLayout();
@@ -320,6 +321,9 @@ XsheetViewer::XsheetViewer(QWidget *parent, Qt::WindowFlags flags)
   m_timelineCorner = new QWidget(this);
   m_timelineCorner->setObjectName("TimelineCorner");
   m_timelineCorner->setAttribute(Qt::WA_StyledBackground);
+  m_timelineFoot = new QWidget(this);
+  m_timelineFoot->setObjectName("TimelineFoot");
+  m_timelineFoot->setAttribute(Qt::WA_StyledBackground);
 
   m_frameScroller.setFrameScrollArea(m_cellScrollArea);
   connect(&m_frameScroller, &Spreadsheet::FrameScroller::prepareToScrollOffset,
@@ -450,6 +454,10 @@ void XsheetViewer::positionSections() {
 
   m_timelineBar->setVisible(!o->isVerticalTimeline());
   m_timelineCorner->setVisible(!o->isVerticalTimeline());
+  m_timelineFoot->setVisible(!o->isVerticalTimeline());
+  m_cellScrollArea->setVerticalScrollBarPolicy(o->isVerticalTimeline()
+                                                   ? Qt::ScrollBarAlwaysOn
+                                                   : Qt::ScrollBarAsNeeded);
   if (!o->isVerticalTimeline()) {
     m_timelineBar->setGeometry(0, 0, geometry().width(), TimelineBar::Height);
     headerLayer = headerLayer.adjusted(TimelineBar::Height, TimelineBar::Height);
@@ -524,6 +532,11 @@ void XsheetViewer::positionSections() {
     m_layerFooterPanel->hide();
     m_timelineCorner->setGeometry(o->frameLayerRect(headerFrame, headerLayer));
     m_timelineCorner->raise();
+    m_timelineFoot->setGeometry(m_layerFooterPanel->x(),
+                                m_layerFooterPanel->y(),
+                                m_columnScrollArea->width() - 1,
+                                XsheetGUI::SCROLLBAR_WIDTH);
+    m_timelineFoot->raise();
   }
 }
 

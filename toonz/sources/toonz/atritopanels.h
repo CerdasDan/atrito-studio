@@ -1,0 +1,209 @@
+#pragma once
+
+#ifndef ATRITOPANELS_INCLUDED
+#define ATRITOPANELS_INCLUDED
+
+#include <QFrame>
+#include <QLineEdit>
+#include <QStringList>
+
+#include <functional>
+#include <vector>
+
+class AtritoButton;
+class SceneViewer;
+class ToolOptions;
+class TPaletteHandle;
+class TProperty;
+class TPropertyGroup;
+class TTool;
+class QLabel;
+class QListWidget;
+class QMenu;
+class QScrollArea;
+class QVBoxLayout;
+
+//=============================================================================
+// PresetList
+//-----------------------------------------------------------------------------
+// The saved brushes, each one with its stroke
+
+class PresetList final : public QWidget {
+  Q_OBJECT
+
+public:
+  struct Item {
+    QString m_id, m_name;
+    double m_size;
+    int m_number;  // of its shortcut, or 0
+  };
+
+  PresetList(QWidget *parent);
+  void setItems(const std::vector<Item> &items, const QString &current);
+  QSize sizeHint() const override;
+  QSize minimumSizeHint() const override { return sizeHint(); }
+
+signals:
+  void chosen(const QString &id);
+  void menuRequested(const QString &id, const QPoint &globalPos);
+
+protected:
+  void paintEvent(QPaintEvent *) override;
+  void mousePressEvent(QMouseEvent *) override;
+  void contextMenuEvent(QContextMenuEvent *) override;
+  void mouseMoveEvent(QMouseEvent *) override;
+  void leaveEvent(QEvent *) override;
+
+private:
+  std::vector<Item> m_items;
+  QString m_current;
+  int m_hover;
+};
+
+//=============================================================================
+// FoldHeader
+//-----------------------------------------------------------------------------
+// A line of the panel that opens and closes what is under it
+
+class FoldHeader final : public QWidget {
+  Q_OBJECT
+
+  QString m_text;
+  QWidget *m_content;
+
+public:
+  FoldHeader(const QString &text, QWidget *content, bool open, QWidget *parent);
+
+protected:
+  void paintEvent(QPaintEvent *) override;
+  void mousePressEvent(QMouseEvent *) override;
+  QSize sizeHint() const override { return QSize(100, 36); }
+};
+
+//=============================================================================
+// BrushPane
+//-----------------------------------------------------------------------------
+// Atrito Studio: the options of the tool in use, in one column. For the brush,
+// the favorites first, and what is seldom changed in sections.
+
+class BrushPane final : public QFrame {
+  Q_OBJECT
+
+  QScrollArea *m_scrollArea;
+  QWidget *m_content;
+  // not visible: it has the dialogs of the brush (save, pen curves, tips)
+  ToolOptions *m_options;
+  TTool *m_tool;
+  TPropertyGroup *m_group;
+  bool m_myPaint;
+  std::vector<std::function<void()>> m_refreshers;
+  bool m_refreshing;
+
+public:
+  BrushPane(QWidget *parent);
+
+  //! The tools whose options are not properties use the old bar
+  static bool hasOptions(TTool *tool);
+  static QString toolName(TTool *tool);
+  //! Writes the first brushes, if there are none yet
+  static void installBrushes();
+
+protected:
+  void showEvent(QShowEvent *) override;
+  void hideEvent(QHideEvent *) override;
+
+private:
+  void build();
+  void addProperty(QVBoxLayout *layout, TProperty *property, bool minimum = false);
+  void addSlider(QVBoxLayout *layout, const QString &text, double min,
+                 double max, bool integer, bool curved,
+                 std::function<double()> get, std::function<void(double)> set);
+  void changed(TProperty *property);
+  void openDialog(const char *which, QWidget *from);
+  void presetMenu(const QString &id, const QPoint &globalPos);
+  QStringList favorites(const QStringList &all) const;
+  QString brushKind() const;
+
+public slots:
+  void onToolSwitched();
+  void refresh();
+  void choosePreset(const QString &id);
+  void chooseFavorite(int index);
+};
+
+//=============================================================================
+// ColorPane
+//-----------------------------------------------------------------------------
+
+class ColorField;
+class SwatchGrid;
+
+class ColorPane final : public QFrame {
+  Q_OBJECT
+
+  ColorField *m_field;
+  SwatchGrid *m_swatches;
+  QLabel *m_title, *m_styleName;
+
+public:
+  ColorPane(QWidget *parent);
+
+protected:
+  void showEvent(QShowEvent *) override;
+  void hideEvent(QHideEvent *) override;
+
+private slots:
+  void refresh();
+};
+
+//=============================================================================
+// ViewerBar
+//-----------------------------------------------------------------------------
+// Atrito Studio: the bar under the drawing
+
+class ViewerBar final : public QWidget {
+  Q_OBJECT
+
+  SceneViewer *m_viewer;
+  QLabel *m_sizeLabel;
+  AtritoButton *m_flipButton, *m_moreButton;
+
+public:
+  ViewerBar(QWidget *parent, SceneViewer *viewer);
+  AtritoButton *moreButton() const { return m_moreButton; }
+
+protected:
+  void paintEvent(QPaintEvent *) override;
+  void showEvent(QShowEvent *) override;
+
+private slots:
+  void refresh();
+};
+
+//=============================================================================
+// FunctionSearch
+//-----------------------------------------------------------------------------
+// Atrito Studio: finds any command by its name, and runs it
+
+class FunctionSearch final : public QLineEdit {
+  Q_OBJECT
+
+  QListWidget *m_list;
+
+public:
+  FunctionSearch(QWidget *parent);
+
+protected:
+  void paintEvent(QPaintEvent *) override;
+  void keyPressEvent(QKeyEvent *) override;
+  void focusInEvent(QFocusEvent *) override;
+  void focusOutEvent(QFocusEvent *) override;
+
+private:
+  void run();
+
+private slots:
+  void search();
+};
+
+#endif  // ATRITOPANELS_INCLUDED

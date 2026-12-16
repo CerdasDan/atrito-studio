@@ -257,6 +257,30 @@ public:
   int getHistoryType() override { return HistoryType::Xsheet; }
 };
 
+//-----------------------------------------------------------------------------
+
+class LayerClipUndo final : public TUndo {
+  int m_col;
+  bool m_on;
+
+  void set(bool on) const {
+    TXshColumn *column = currentXsheet()->getColumn(m_col);
+    if (!column) return;
+    column->setAlphaLocked(on);
+    TApp::instance()->getCurrentScene()->notifySceneChanged();
+    TApp::instance()->getCurrentScene()->setDirtyFlag(true);
+    TApp::instance()->getCurrentXsheet()->notifyXsheetChanged();
+  }
+
+public:
+  LayerClipUndo(int col, bool on) : m_col(col), m_on(on) {}
+  void undo() const override { set(!m_on); }
+  void redo() const override { set(m_on); }
+  int getSize() const override { return sizeof(*this); }
+  QString getHistoryString() override { return QObject::tr("Recortar camada"); }
+  int getHistoryType() override { return HistoryType::Xsheet; }
+};
+
 }  // namespace
 
 //=============================================================================
@@ -874,17 +898,12 @@ LayersPane::LayersPane(QWidget *parent) : QFrame(parent), m_oldOpacity(-1) {
   newLay->setContentsMargins(Margin, Margin, Margin, Margin);
   newLay->setSpacing(6);
   auto addButton = [&](const QString &text, const char *id) {
-    QAction *command    = CommandManager::instance()->getAction(id);
-    QPushButton *button = new QPushButton(text, this);
-    button->setObjectName("LayersButton");
-    button->setFocusPolicy(Qt::NoFocus);
-    button->setToolTip(command->statusTip());
-    connect(button, SIGNAL(clicked()), command, SLOT(trigger()));
+    AtritoButton *button = AtritoButton::forCommand(id, text, this);
     newLay->addWidget(button, 1);
   };
   addButton(tr("+ Pasta"), MI_NewAnimationFolder);
   addButton(tr("+ Linha"), MI_NewLineLayer);
-  addButton(tr("+ Cor"), MI_NewPaintLayer);
+  addButton(tr("+ Pintura"), MI_NewPaintLayer);
 
   m_scrollArea = new QScrollArea(this);
   m_scrollArea->setObjectName("LayersScrollArea");
@@ -896,24 +915,25 @@ LayersPane::LayersPane(QWidget *parent) : QFrame(parent), m_oldOpacity(-1) {
 
   m_options       = new QWidget(this);
   m_opacityLabel  = new QLabel(m_options);
-  m_opacitySlider = new QSlider(Qt::Horizontal, m_options);
+  m_opacityLabel->setFont(Atrito::textFont(14));
+  m_opacitySlider = new AtritoSlider(m_options);
   m_opacitySlider->setRange(0, 100);
   m_opacityField = new QSpinBox(m_options);
   m_opacityField->setRange(0, 100);
+  m_opacityField->setFont(Atrito::textFont(14));
   m_opacityField->setButtonSymbols(QAbstractSpinBox::NoButtons);
-  m_opacityField->setFixedWidth(44);
-  m_looseButton = new QPushButton(tr("Tempo solto"), m_options);
+  m_opacityField->setObjectName("AtritoField");
+  m_opacityField->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+  m_opacityField->setFixedSize(46, 25);
+  m_looseButton = new AtritoButton(tr("Tempo solto"), m_options);
   m_looseButton->setCheckable(true);
-  m_outOfVideoButton = new QPushButton(tr("Fora do vídeo"), m_options);
-  m_outOfVideoButton->setCheckable(true);
-  for (QPushButton *button : {m_looseButton, m_outOfVideoButton}) {
-    button->setObjectName("LayersButton");
-    button->setFocusPolicy(Qt::NoFocus);
-  }
+  m_clipButton = new AtritoButton(tr("Recortar"), m_options);
+  m_clipButton->setCheckable(true);
   m_looseButton->setToolTip(
       tr("Ligado, a camada tem um tempo só dela. Desligado, segue a pasta."));
-  m_outOfVideoButton->setToolTip(tr(
-      "Ligado, a camada aparece enquanto você desenha, mas não no vídeo."));
+  m_clipButton->setToolTip(
+      tr("Ligado, a camada só aparece dentro do desenho da camada de baixo. "
+         "Bom para sombra."));
 
   QHBoxLayout *opacityLay = new QHBoxLayout;
   opacityLay->setSpacing(6);
@@ -922,7 +942,7 @@ LayersPane::LayersPane(QWidget *parent) : QFrame(parent), m_oldOpacity(-1) {
   QHBoxLayout *buttonsLay = new QHBoxLayout;
   buttonsLay->setSpacing(6);
   buttonsLay->addWidget(m_looseButton, 1);
-  buttonsLay->addWidget(m_outOfVideoButton, 1);
+  buttonsLay->addWidget(m_clipButton, 1);
   QVBoxLayout *optionsLay = new QVBoxLayout(m_options);
   optionsLay->setContentsMargins(Margin, 6, Margin, Margin);
   optionsLay->setSpacing(6);
@@ -952,9 +972,7 @@ LayersPane::LayersPane(QWidget *parent) : QFrame(parent), m_oldOpacity(-1) {
   connect(m_looseButton, SIGNAL(clicked()),
           CommandManager::instance()->getAction(MI_ToggleLooseLayer),
           SLOT(trigger()));
-  connect(m_outOfVideoButton, SIGNAL(clicked()),
-          CommandManager::instance()->getAction(MI_ToggleOutOfVideo),
-          SLOT(trigger()));
+  connect(m_clipButton, SIGNAL(clicked()), SLOT(onClipClicked()));
 }
 
 //-----------------------------------------------------------------------------
@@ -1038,8 +1056,8 @@ void LayersPane::refresh() {
   m_looseButton->setChecked(
       isLevel &&
       AnimationFolder::isLoose(currentXsheet(), column->getIndex()));
-  m_outOfVideoButton->setEnabled(isLevel);
-  m_outOfVideoButton->setChecked(isLevel && column->isOutOfVideo());
+  m_clipButton->setEnabled(isLevel);
+  m_clipButton->setChecked(isLevel && column->isAlphaLocked());
 }
 
 //-----------------------------------------------------------------------------
@@ -1071,6 +1089,15 @@ void LayersPane::onOpacityReleased() {
 void LayersPane::onOpacityTyped() {
   m_opacityField->clearFocus();
   setOpacity(m_opacityField->value());
+}
+
+void LayersPane::onClipClicked() {
+  TXshColumn *column = currentColumn();
+  if (!column) return;
+  LayerClipUndo *undo =
+      new LayerClipUndo(column->getIndex(), !column->isAlphaLocked());
+  undo->redo();
+  TUndoManager::manager()->add(undo);
 }
 
 void LayersPane::setOpacity(int percent) {

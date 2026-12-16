@@ -31,6 +31,7 @@
 #include "motionpathpanel.h"
 #include "alignmentpane.h"
 #include "layerspanel.h"
+#include "atritopanels.h"
 #include "preproductionboard.h"
 
 #include "tasksviewer.h"
@@ -1902,6 +1903,42 @@ public:
 
 OpenFloatingPanel openLayersPanelCommand(MI_OpenLayersPanel, "Layers",
                                          QObject::tr("Camadas"));
+
+//=============================================================================
+// Atrito Studio: Brush and Color
+//-----------------------------------------------------------------------------
+
+class BrushPanelFactory final : public TPanelFactory {
+public:
+  BrushPanelFactory() : TPanelFactory("Brush") {}
+  void initialize(TPanel *panel) override {
+    panel->setWidget(new BrushPane(panel));
+    panel->setWindowTitle(QObject::tr("Pincel"));
+    panel->setMinimumWidth(200);
+    panel->setMaximumWidth(360);
+    panel->resize(252, 600);
+    panel->setIsMaximizable(false);
+  }
+} brushPanelFactory;
+
+OpenFloatingPanel openBrushPanelCommand(MI_OpenBrushPanel, "Brush",
+                                        QObject::tr("Pincel"));
+
+class ColorPanelFactory final : public TPanelFactory {
+public:
+  ColorPanelFactory() : TPanelFactory("Color") {}
+  void initialize(TPanel *panel) override {
+    panel->setWidget(new ColorPane(panel));
+    panel->setWindowTitle(QObject::tr("Cor"));
+    panel->setMinimumSize(230, 200);
+    panel->setMaximumWidth(360);
+    panel->resize(290, 230);
+    panel->setIsMaximizable(false);
+  }
+} colorPanelFactory;
+
+OpenFloatingPanel openColorPanelCommand(MI_OpenColorPanel, "Color",
+                                        QObject::tr("Cor"));
 
 //=============================================================================
 // FxBrowserPanel

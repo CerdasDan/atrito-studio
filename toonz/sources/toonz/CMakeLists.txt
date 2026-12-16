@@ -121,6 +121,7 @@ set(MOC_HEADERS
     layerspanel.h
     atritowidgets.h
     atritotimeline.h
+    atritopanels.h
     xshnoteviewer.h
     xshrowviewer.h
     quicktoolbar.h
@@ -248,6 +249,7 @@ set(SOURCES
     layerspanel.cpp
     atritowidgets.cpp
     atritotimeline.cpp
+    atritopanels.cpp
     xshnoteviewer.cpp
     xshrowviewer.cpp
     quicktoolbar.cpp

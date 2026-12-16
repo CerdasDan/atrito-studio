@@ -540,6 +540,11 @@
 #define MI_CurrentDrawingOnTop "MI_CurrentDrawingOnTop"
 
 #define MI_OpenAlignmentPanel "MI_OpenAlignmentPanel"
+#define MI_FavoriteBrush1 "MI_FavoriteBrush1"
+#define MI_FavoriteBrush2 "MI_FavoriteBrush2"
+#define MI_FavoriteBrush3 "MI_FavoriteBrush3"
+#define MI_OpenBrushPanel "MI_OpenBrushPanel"
+#define MI_OpenColorPanel "MI_OpenColorPanel"
 #define MI_OpenLayersPanel "MI_OpenLayersPanel"
 #define MI_NewLineLayer "MI_NewLineLayer"
 #define MI_NewPaintLayer "MI_NewPaintLayer"
