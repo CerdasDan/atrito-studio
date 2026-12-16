@@ -2610,9 +2610,12 @@ void MainWindow::defineActions() {
   createMenuWindowsAction(MI_OpenLayersPanel, QT_TR_NOOP("Camadas"), "", "");
   createMenuWindowsAction(MI_OpenBrushPanel, QT_TR_NOOP("Pincel"), "", "");
   createMenuWindowsAction(MI_OpenColorPanel, QT_TR_NOOP("Cor simples"), "", "");
-  createMiscAction(MI_FavoriteBrush1, QT_TR_NOOP("Pincel favorito 1"), "1");
-  createMiscAction(MI_FavoriteBrush2, QT_TR_NOOP("Pincel favorito 2"), "2");
-  createMiscAction(MI_FavoriteBrush3, QT_TR_NOOP("Pincel favorito 3"), "3");
+  addAction(createMiscAction(MI_FavoriteBrush1,
+                             QT_TR_NOOP("Pincel favorito 1"), "1"));
+  addAction(createMiscAction(MI_FavoriteBrush2,
+                             QT_TR_NOOP("Pincel favorito 2"), "2"));
+  addAction(createMiscAction(MI_FavoriteBrush3,
+                             QT_TR_NOOP("Pincel favorito 3"), "3"));
   createMenuWindowsAction(MI_OpenAlignmentPanel,
                           QT_TR_NOOP("Align and Distribute Panel"), "",
                           "");

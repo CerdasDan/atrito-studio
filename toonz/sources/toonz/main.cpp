@@ -849,7 +849,7 @@ int main(int argc, char *argv[]) {
     tipsPopup->activateWindow();
   }
 
-  CommandManager::instance()->execute(T_Hand);
+  CommandManager::instance()->execute(T_Brush);
   if (!loadFilePath.isEmpty()) {
     splash.showMessage(QString(QObject::tr("Loading file '%1'..."))
                            .arg(loadFilePath.getQString()),

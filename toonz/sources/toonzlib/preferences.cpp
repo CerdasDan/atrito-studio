@@ -405,7 +405,7 @@ void Preferences::definePreferenceItems() {
 
   define(showAdvancedOptions, "showAdvancedOptions", QMetaType::Bool, false);
 
-  define(tipsPopupEnabled, "tipsPopupEnabled", QMetaType::Bool, true);
+  define(tipsPopupEnabled, "tipsPopupEnabled", QMetaType::Bool, false);
 
   setCallBack(autosaveEnabled, &Preferences::enableAutosave);
   setCallBack(autosavePeriod, &Preferences::setAutosavePeriod);
@@ -557,7 +557,7 @@ void Preferences::definePreferenceItems() {
   define(minimizeSaveboxAfterEditing, "minimizeSaveboxAfterEditing",
          QMetaType::Bool, true);
   define(useNumpadForSwitchingStyles, "useNumpadForSwitchingStyles",
-         QMetaType::Bool, true);
+         QMetaType::Bool, false);
   define(downArrowInLevelStripCreatesNewFrame,
          "downArrowInLevelStripCreatesNewFrame", QMetaType::Bool, true);
   define(keepFillOnVectorSimplify, "keepFillOnVectorSimplify", QMetaType::Bool,

@@ -1016,6 +1016,15 @@ void BaseViewerPanel::changeSceneFps(int value) {
 void BaseViewerPanel::updateToolOptionBar() {
   if (!m_toolOptionBar) return;
   TTool *tool = TApp::instance()->getCurrentTool()->getTool();
+  // some rooms have the option bar as a panel
+  const QWidget *room = this;
+  while (room && !room->inherits("Room")) room = room->parentWidget();
+  if (room)
+    for (QWidget *panel : room->findChildren<QWidget *>("ToolOptions"))
+      if (!panel->isHidden()) {
+        m_toolOptionBar->hide();
+        return;
+      }
   m_toolOptionBar->setVisible((m_visiblePartsFlag & VPPARTS_DRAWBAR) && tool &&
                               !BrushPane::hasOptions(tool));
 }
@@ -1025,19 +1034,24 @@ void BaseViewerPanel::updateToolOptionBar() {
 
 void BaseViewerPanel::onMoreClicked() {
   QMenu menu(this);
-  auto command = [&](const char *id) {
-    if (QAction *action = CommandManager::instance()->getAction(id))
-      menu.addAction(action);
+  auto command = [&](const char *id, const QString &text) {
+    QAction *source = CommandManager::instance()->getAction(id);
+    if (!source) return;
+    QAction *action = menu.addAction(text);
+    action->setCheckable(source->isCheckable());
+    action->setChecked(source->isChecked());
+    action->setEnabled(source->isEnabled());
+    connect(action, SIGNAL(triggered()), source, SLOT(trigger()));
   };
-  command(MI_ToggleViewerPreview);
-  command(MI_ToggleViewerSubCameraPreview);
+  command(MI_ToggleViewerPreview, tr("Pr\xc3\xa9via como no v\xc3\xad" "deo"));
+  command(MI_ToggleViewerSubCameraPreview, tr("Pr\xc3\xa9via s\xc3\xb3 de um peda\xc3\xa7o"));
   menu.addSeparator();
   const struct {
     int m_mode;
     QString m_name;
-  } modes[] = {{SceneViewer::NORMAL_REFERENCE, tr("Camera Stand View")},
-               {SceneViewer::CAMERA_REFERENCE, tr("Camera View")},
-               {SceneViewer::CAMERA3D_REFERENCE, tr("3D View")}};
+  } modes[] = {{SceneViewer::NORMAL_REFERENCE, tr("Vista normal")},
+               {SceneViewer::CAMERA_REFERENCE, tr("Vista da c\xc3\xa2mera")},
+               {SceneViewer::CAMERA3D_REFERENCE, tr("Vista 3D")}};
   for (const auto &mode : modes) {
     QAction *action = menu.addAction(mode.m_name);
     const int which = mode.m_mode;
@@ -1045,16 +1059,16 @@ void BaseViewerPanel::onMoreClicked() {
             [this, which]() { m_sceneViewer->setReferenceMode(which); });
   }
   menu.addSeparator();
-  command(MI_SafeArea);
-  command(MI_FieldGuide);
-  command(MI_ShowSymmetryGuide);
-  command(MI_ShowPerspectiveGrids);
-  command(MI_ViewCamera);
-  command(MI_ViewRuler);
+  command(MI_SafeArea, tr("\xc3\x81rea segura"));
+  command(MI_FieldGuide, tr("Grade"));
+  command(MI_ShowSymmetryGuide, tr("Guia de simetria"));
+  command(MI_ShowPerspectiveGrids, tr("Guia de perspectiva"));
+  command(MI_ViewCamera, tr("Moldura da folha"));
+  command(MI_ViewRuler, tr("R\xc3\xa9guas"));
   menu.addSeparator();
-  command(MI_Loop);
-  command(MI_PingPong);
-  QAction *console = menu.addAction(tr("Playback Controls"));
+  command(MI_Loop, tr("Repetir ao tocar"));
+  command(MI_PingPong, tr("Ir e voltar ao tocar"));
+  QAction *console = menu.addAction(tr("Tocador completo do Tahoma2D"));
   console->setCheckable(true);
   console->setChecked(m_visiblePartsFlag & VPPARTS_PLAYBAR);
   connect(console, &QAction::triggered, this, [this]() {

@@ -289,15 +289,30 @@ BrushPane::BrushPane(QWidget *parent)
   m_scrollArea->setWidgetResizable(true);
   m_scrollArea->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
   layout->addWidget(m_scrollArea);
-
-  const char *commands[] = {MI_FavoriteBrush1, MI_FavoriteBrush2,
-                            MI_FavoriteBrush3};
-  for (int i = 0; i < 3; i++)
-    if (QAction *action = CommandManager::instance()->getAction(commands[i]))
-      connect(action, &QAction::triggered, this, [this, i]() {
-        if (isVisible()) chooseFavorite(i);
-      });
 }
+
+//-----------------------------------------------------------------------------
+
+namespace {
+
+class FavoriteBrushCommand final : public MenuItemHandler {
+  int m_index;
+
+public:
+  FavoriteBrushCommand(const char *id, int index)
+      : MenuItemHandler(id), m_index(index) {}
+  void execute() override {
+    for (QWidget *widget : QApplication::allWidgets()) {
+      BrushPane *pane = qobject_cast<BrushPane *>(widget);
+      if (!pane || !pane->isVisible()) continue;
+      pane->chooseFavorite(m_index);
+      return;
+    }
+  }
+} favoriteBrush1(MI_FavoriteBrush1, 0), favoriteBrush2(MI_FavoriteBrush2, 1),
+    favoriteBrush3(MI_FavoriteBrush3, 2);
+
+}  // namespace
 
 //-----------------------------------------------------------------------------
 
@@ -481,6 +496,7 @@ void BrushPane::choosePreset(const QString &id) {
       m_group ? dynamic_cast<TEnumProperty *>(m_group->getProperty("Preset:"))
               : nullptr;
   if (!preset || !preset->isValue(id.toStdWString())) return;
+  atritoSettings().setValue("last/" + brushKind(), id);
   preset->setValue(id.toStdWString());
   changed(preset);
 }
@@ -593,13 +609,16 @@ void BrushPane::addSlider(QVBoxLayout *layout, const QString &text, double min,
   layout->addSpacing(14);
 
   // small sizes are used the most, so they take most of the slider
-  const double power = curved ? 3.0 : 1.0;
+  // and the field still takes the largest ones
+  const double power = curved ? 2.5 : 1.0;
+  const double top   = curved ? std::min(max, 200.0) : max;
   auto toSlider      = [=](double value) {
-    return (int)(1000 * std::pow((value - min) / (max - min), 1 / power) + 0.5);
+    return (int)(1000 * std::pow((std::min(value, top) - min) / (top - min),
+                                 1 / power) + 0.5);
   };
   auto fromSlider = [=](int position) {
     const double value =
-        min + (max - min) * std::pow(position / 1000.0, power);
+        min + (top - min) * std::pow(position / 1000.0, power);
     return integer || value >= 10 ? std::floor(value + 0.5)
                                   : std::floor(value * 10 + 0.5) / 10;
   };
@@ -836,7 +855,10 @@ void BrushPane::build() {
       for (const std::wstring &value : preset->getRange())
         if (value != L"<custom>") ids << QString::fromStdWString(value);
       const QStringList chosen = favorites(ids);
-      const QString current    = QString::fromStdWString(preset->getValue());
+      // changing the size does not take the mark out of the brush
+      QString current = QString::fromStdWString(preset->getValue());
+      if (current == "<custom>")
+        current = atritoSettings().value("last/" + brushKind()).toString();
       std::vector<PresetList::Item> first, rest;
       for (const QString &id : chosen + ids) {
         const bool inFirst = (int)first.size() < chosen.size();
@@ -923,6 +945,9 @@ void BrushPane::build() {
   m_content = content;
   m_scrollArea->setWidget(content);  // deletes the old one
   refresh();
+  if (m_tool && m_tool->getName() == T_Brush && m_group &&
+      !atritoSettings().contains("last/" + brushKind()))
+    choosePreset("Nanquim");
 }
 
 //=============================================================================
@@ -1311,7 +1336,7 @@ void ColorPane::refresh() {
   if (xsh && col >= 0 && paletteHandle()->getPalette())
     layer = QString::fromStdString(
         xsh->getStageObject(TStageObjectId::ColumnId(col))->getName());
-  m_title->setText(layer.isEmpty() ? tr("Cores") : tr("Cores de %1").arg(layer));
+  m_title->setText(layer.isEmpty() ? tr("Cores") : tr("Cores: %1").arg(layer));
   TColorStyle *style = paletteHandle()->getStyle();
   QString name =
       style ? QString::fromStdWString(style->getName()) : QString();
@@ -1385,7 +1410,10 @@ void ViewerBar::refresh() {
 FunctionSearch::FunctionSearch(QWidget *parent) : QLineEdit(parent) {
   setObjectName("FunctionSearch");
   setFont(Atrito::textFont(14));
-  setFixedSize(290, 34);
+  setFixedHeight(34);
+  setMinimumWidth(120);
+  setMaximumWidth(290);
+  setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
   setPlaceholderText(tr("Procurar função: inverter, alisar..."));
   setTextMargins(28, 0, 0, 0);
   setFocusPolicy(Qt::ClickFocus);

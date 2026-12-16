@@ -41,6 +41,8 @@
 // Qt includes
 #include <QIcon>
 #include <QPainter>
+#include <QGuiApplication>
+#include <QScreen>
 #include <QMouseEvent>
 #include <QHBoxLayout>
 #include <QMenuBar>
@@ -840,6 +842,7 @@ TopBar::TopBar(QWidget *parent) : QToolBar(parent) {
   m_containerFrame->setObjectName("TopBarTabContainer");
   m_roomTabBar->setObjectName("TopBarTab");
   m_roomTabBar->setDrawBase(false);
+  m_roomTabBar->setSizePolicy(QSizePolicy::Minimum, QSizePolicy::Fixed);
   m_lockRoomCB->setObjectName("EditToolLockButton");
   m_lockRoomCB->setToolTip(tr("Lock Rooms"));
   m_lockRoomCB->setChecked(m_roomTabBar->isLocked());
@@ -863,6 +866,10 @@ TopBar::TopBar(QWidget *parent) : QToolBar(parent) {
     name->setObjectName("TopBarName");
     name->setFont(Atrito::titleFont(13));
     mainLayout->addWidget(name);
+    // on the screen of a laptop, the symbol is enough
+    const int screenWidth =
+        QGuiApplication::primaryScreen()->availableGeometry().width();
+    if (screenWidth < 1500) name->hide();
     mainLayout->addSpacing(12);
 
     QVBoxLayout *menuLayout = new QVBoxLayout();
@@ -875,7 +882,11 @@ TopBar::TopBar(QWidget *parent) : QToolBar(parent) {
     }
     mainLayout->addLayout(menuLayout);
     mainLayout->addStretch(1);
-    mainLayout->addWidget(new FunctionSearch(this));
+    mainLayout->addSpacing(8);
+    FunctionSearch *search = new FunctionSearch(this);
+    mainLayout->addWidget(search, 1000);
+    if (screenWidth < 1330) search->hide();
+    mainLayout->addSpacing(8);
     mainLayout->addStretch(1);
     mainLayout->addWidget(m_messageLabel, 0);
     mainLayout->addSpacing(2);

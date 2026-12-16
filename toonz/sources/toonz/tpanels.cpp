@@ -1930,7 +1930,7 @@ public:
   void initialize(TPanel *panel) override {
     panel->setWidget(new ColorPane(panel));
     panel->setWindowTitle(QObject::tr("Cor"));
-    panel->setMinimumSize(230, 200);
+    panel->setMinimumSize(230, 150);
     panel->setMaximumWidth(360);
     panel->resize(290, 230);
     panel->setIsMaximizable(false);
