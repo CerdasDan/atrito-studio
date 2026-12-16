@@ -70,10 +70,8 @@ QPixmap getMsgBoxPixmap(MsgType type) {
 //-----------------------------------------------------------------------------
 
 QString getMsgBoxTitle(MsgType type) {
-  TVER::ToonzVersion tver;
-  QString title = QString::fromStdString(
-      tver.getAppName() + " " + tver.getAppVersionString() +
-      (tver.hasAppNote() ? " " + tver.getAppNote() : "") + " - ");
+  // The product name is swapped by the translator (see atritobranding.h)
+  QString title = QObject::tr("Tahoma2D") + " - ";
 
   switch (type) {
   case DVGui::INFORMATION:

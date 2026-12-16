@@ -1,6 +1,7 @@
 
 
 #include "mainwindow.h"
+#include "atritobranding.h"
 
 // Tnz6 includes
 #include "menubar.h"
@@ -561,7 +562,7 @@ void MainWindow::changeWindowTitle() {
   if (!m_layoutName.isEmpty()) sceneName.prepend(m_layoutName + " : ");
 
   QString name = sceneName + " [" + projectName + "] : " +
-                 QString::fromStdString(TEnv::getApplicationFullName());
+                 Atrito::fullName();
 
   setWindowTitle(name);
 }
@@ -1147,7 +1148,7 @@ void MainWindow::onOpenReportABug() {
   int ret = DVGui::MsgBox(DVGui::INFORMATION, str, buttons, 1);
   if (ret == 1)
     QDesktopServices::openUrl(
-        QUrl("https://github.com/tahoma2d/tahoma2d/issues"));
+        QUrl("https://github.com/CerdasDan/atrito-studio/issues"));
 }
 
 //-----------------------------------------------------------------------------

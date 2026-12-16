@@ -1,4 +1,5 @@
 #include "crashhandler.h"
+#include "atritobranding.h"
 
 #include <inttypes.h>
 #include <signal.h>
@@ -555,7 +556,8 @@ void CrashHandler::copyClipboard() {
 //-----------------------------------------------------------------------------
 
 void CrashHandler::openWebpage() {
-  QDesktopServices::openUrl(QUrl("https://github.com/tahoma2d/tahoma2d/issues"));
+  QDesktopServices::openUrl(
+      QUrl("https://github.com/CerdasDan/atrito-studio/issues"));
 }  
 
 //-----------------------------------------------------------------------------
@@ -625,7 +627,8 @@ bool CrashHandler::trigger(const QString reason, bool showDialog) {
 
   // Generate report
   try {
-    out.append(TEnv::getApplicationFullName() + "  (Build " + __DATE__ ")\n");
+    out.append(Atrito::fullName().toStdString() + " / " +
+               TEnv::getApplicationFullName() + "  (Build " + __DATE__ ")\n");
     out.append("\nReport Date: ");
     out.append(dateName);
     out.append("\nCrash Reason: ");

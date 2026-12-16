@@ -2,6 +2,7 @@
 
 // Tnz6 includes
 #include "crashhandler.h"
+#include "atritobranding.h"
 #include "mainwindow.h"
 #include "flipbook.h"
 #include "tapp.h"
@@ -118,7 +119,7 @@ static void fatalError(QString msg) {
       CRITICAL,
       msg + "\n" +
           QObject::tr("Installing %1 again could fix the problem.")
-              .arg(QString::fromStdString(TEnv::getApplicationFullName())));
+              .arg(Atrito::fullName()));
   exit(0);
 }
 //-----------------------------------------------------------------------------
@@ -465,7 +466,7 @@ int main(int argc, char *argv[]) {
 
   // splash screen
   QPixmap splashPixmap =
-      QIcon(":Resources/tahoma2d_splash.svg").pixmap(QSize(344, 344));
+      QIcon(":Resources/atrito_splash.svg").pixmap(QSize(344, 344));
 
 #ifdef _WIN32
   QFont font("Segoe UI", -1);
@@ -547,6 +548,12 @@ int main(int argc, char *argv[]) {
   qtTranslator.load("qt_" + QLocale::system().name(),
                     QLibraryInfo::location(QLibraryInfo::TranslationsPath));
   a.installTranslator(&qtTranslator);
+
+  // Must be the last one installed: it wraps the translators above
+  Atrito::BrandTranslator brandTranslator(
+      {&imageTranslator, &toolTranslator, &colorfxTranslator,
+       &toonzlibTranslator, &tnzcoreTranslator, &translator2, &translator});
+  a.installTranslator(&brandTranslator);
 
   // Aggiorno la traduzione delle properties di tutti i tools
   TTool::updateToolsPropertiesTranslation();
@@ -782,7 +789,7 @@ int main(int argc, char *argv[]) {
       TTool::getTool(T_Symmetry, TTool::VectorImage);
   if (symmetryTool) symmetryTool->loadTool();
 
-  w.setWindowTitle(QString::fromStdString(TEnv::getApplicationFullName()));
+  w.setWindowTitle(Atrito::fullName());
   if (TEnv::getIsPortable()) {
     splash.showMessage(offsetStr + QObject::tr("Starting Tahoma2D..."),
                        Qt::AlignRight | Qt::AlignBottom, Qt::black);
@@ -812,8 +819,10 @@ int main(int argc, char *argv[]) {
 
   a.setQuitOnLastWindowClosed(false);
   // a.connect(&a, SIGNAL(lastWindowClosed()), &a, SLOT(quit()));
-  if (Preferences::instance()->isLatestVersionCheckEnabled())
-    w.checkForUpdates();
+  // Atrito Studio: the check looks for Tahoma2D releases, which would replace
+  // this program by the original one
+  // if (Preferences::instance()->isLatestVersionCheckEnabled())
+  //   w.checkForUpdates();
   DvDirModel::instance()->forceRefresh();
 
   w.show();

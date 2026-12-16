@@ -43,12 +43,8 @@ jobs:
           ci-scripts\windows\tahoma-buildpkg.bat
       - uses: actions/upload-artifact@v7
         with:
-          name: Tahoma2D-portable-win.zip
-          path: toonz\build\Tahoma2D-portable-win.zip
-      - uses: actions/upload-artifact@v7
-        with:
-          name: Tahoma2D-install-win.exe
-          path: toonz\build\Tahoma2D-install-win.exe
+          name: AtritoStudio-portable-win.zip
+          path: toonz\build\AtritoStudio-portable-win.zip
       - name: Get Nightly Release Date
         if: ${{ github.repository_owner == 'tahoma2d' && github.event_name == 'push' && github.ref == 'refs/heads/master' }}
         run: |

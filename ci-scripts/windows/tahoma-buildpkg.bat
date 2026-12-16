@@ -135,8 +135,13 @@ echo ">>> Creating Tahoma2D Windows Portable package"
 
 xcopy /Y /E /I ..\..\stuff Tahoma2D\tahomastuff
 
-IF EXIST Tahoma2D-portable-win.zip del Tahoma2D-portable-win.zip
-7z a Tahoma2D-portable-win.zip Tahoma2D
+REM Atrito Studio: rename only the final package
+IF EXIST AtritoStudio rmdir /S /Q AtritoStudio
+ren Tahoma2D AtritoStudio
+ren AtritoStudio\Tahoma2D.exe AtritoStudio.exe
+
+IF EXIST AtritoStudio-portable-win.zip del AtritoStudio-portable-win.zip
+7z a AtritoStudio-portable-win.zip AtritoStudio
 
 
 cd ../..

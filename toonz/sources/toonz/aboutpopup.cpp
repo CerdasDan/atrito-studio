@@ -1,4 +1,5 @@
 #include "aboutpopup.h"
+#include "atritobranding.h"
 #include "tenv.h"
 #include "tsystem.h"
 #include "tapp.h"
@@ -23,11 +24,11 @@ void AboutClickableLabel::mousePressEvent(QMouseEvent* event) {
 }
 
 AboutPopup::AboutPopup(QWidget* parent)
-    : DVGui::Dialog(parent, true, true, "About Tahoma2D") {
+    : DVGui::Dialog(parent, true, true, "About Atrito Studio") {
   setFixedWidth(360);
-  setFixedHeight(383);
+  setFixedHeight(400);
 
-  setWindowTitle(tr("About Tahoma2D"));
+  setWindowTitle(tr("About Tahoma2D").replace("Tahoma2D", Atrito::appName()));
   setTopMargin(0);
 
   TFilePath baseLicensePath   = TEnv::getStuffDir() + "doc/LICENSE";
@@ -37,10 +38,11 @@ AboutPopup::AboutPopup(QWidget* parent)
 
   QLabel* logo = new QLabel(this);
 
-  logo->setPixmap(QPixmap::fromImage(QImage(":Resources/tahoma2d_about.png")));
+  logo->setPixmap(QPixmap::fromImage(QImage(":Resources/atrito_about.png")));
   mainLayout->addWidget(logo);
 
-  QString name = QString::fromStdString(TEnv::getApplicationFullName());
+  QString name = Atrito::fullName() + "\nBased on " +
+                 QString::fromStdString(TEnv::getApplicationFullName());
   name += "\nBuilt: " __DATE__;
   mainLayout->addWidget(new QLabel(name));
 
