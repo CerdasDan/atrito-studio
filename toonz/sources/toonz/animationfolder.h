@@ -74,6 +74,9 @@ int getTimingLayer(TXsheet *xsh, int folderCol);
 //! True when the layer has, or may have, a timing of its own
 bool isLoose(TXsheet *xsh, int col);
 
+//! The new line layers are vector levels, and not raster ones
+bool isLineVector();
+
 }  // namespace AnimationFolder
 
 #endif  // ANIMATIONFOLDER_INCLUDED

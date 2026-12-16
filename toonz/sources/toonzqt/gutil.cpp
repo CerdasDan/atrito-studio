@@ -17,6 +17,12 @@
 #include "tmsgcore.h"
 
 // Qt includes
+#include <QAbstractButton>
+#include <QAction>
+#include <QComboBox>
+#include <QHash>
+#include <QSet>
+#include <QTabBar>
 #include <QDirIterator>
 #include <QPixmap>
 #include <QImage>
@@ -494,6 +500,21 @@ QImage swapBlackAndWhite(const QImage &input) {
 
 //-----------------------------------------------------------------------------
 
+// Atrito Studio: how each icon was made, by cache key. The copies of an icon
+// share its key, so this tells what any button is showing
+namespace {
+struct IconRecipe {
+  QString m_name;
+  bool m_useFullOpacity = false, m_isForMenuItem = false;
+  QSize m_size;
+  QList<QSize> m_otherSizes;
+};
+QHash<qint64, IconRecipe> &iconRecipes() {
+  static QHash<qint64, IconRecipe> theRecipes;
+  return theRecipes;
+}
+}  // namespace
+
 // Process and populate all modes and states of a QIcon
 void addImagesToIcon(QIcon &icon, const QImage &baseImg, const QImage &overImg,
                      const QImage &onSourceImg, bool useFullOpacity) {
@@ -536,6 +557,9 @@ void addImagesToIcon(QIcon &icon, const QImage &baseImg, const QImage &overImg,
 
 void addSpecifiedSizedImageToIcon(QIcon &icon, const char *iconSVGName,
                                   QSize newSize) {
+  IconRecipe recipe = iconRecipes().take(icon.cacheKey());
+  recipe.m_otherSizes.append(newSize);
+
   static int devPixRatio = getHighestDevicePixelRatio();
   newSize *= devPixRatio;
 
@@ -551,6 +575,8 @@ void addSpecifiedSizedImageToIcon(QIcon &icon, const char *iconSVGName,
 
   // Add newly sized images to the icon
   addImagesToIcon(icon, baseImg, overImg, onImg);
+
+  if (!recipe.m_name.isEmpty()) iconRecipes().insert(icon.cacheKey(), recipe);
 }
 
 //-----------------------------------------------------------------------------
@@ -630,7 +656,69 @@ QIcon createQIcon(const QString &iconSVGName, bool useFullOpacity,
     }
   }
 
+  IconRecipe recipe;
+  recipe.m_name           = iconSVGName;
+  recipe.m_useFullOpacity = useFullOpacity;
+  recipe.m_isForMenuItem  = isForMenuItem;
+  recipe.m_size           = newSize;
+  iconRecipes().insert(icon.cacheKey(), recipe);
+
   return icon;
+}
+
+//-----------------------------------------------------------------------------
+
+void refreshThemeIcons() {
+  const QHash<qint64, IconRecipe> recipes = iconRecipes();
+  QHash<qint64, QIcon> redrawn;
+  // Returns false when the icon does not depend on the theme
+  auto redraw = [&](QIcon &icon) {
+    if (icon.isNull()) return false;
+    const qint64 key = icon.cacheKey();
+    if (!redrawn.contains(key)) {
+      auto it = recipes.find(key);
+      if (it == recipes.end()) return false;
+      QIcon newIcon = createQIcon(it->m_name, it->m_useFullOpacity,
+                                  it->m_isForMenuItem, it->m_size);
+      const QByteArray name = it->m_name.toUtf8();
+      for (const QSize &size : it->m_otherSizes)
+        addSpecifiedSizedImageToIcon(newIcon, name.constData(), size);
+      redrawn.insert(key, newIcon);
+    }
+    icon = redrawn.value(key);
+    return true;
+  };
+
+  QSet<QAction *> actions;
+  const QWidgetList widgets = QApplication::allWidgets();
+  for (QWidget *widget : widgets) {
+    for (QAction *action : widget->actions()) actions.insert(action);
+    for (QAction *action : widget->findChildren<QAction *>(
+             QString(), Qt::FindDirectChildrenOnly))
+      actions.insert(action);
+  }
+  for (QAction *action : actions) {
+    QIcon icon = action->icon();
+    if (redraw(icon)) action->setIcon(icon);
+  }
+  // the buttons of the actions already have the new icons
+  for (QWidget *widget : widgets) {
+    if (QAbstractButton *button = qobject_cast<QAbstractButton *>(widget)) {
+      QIcon icon = button->icon();
+      if (redraw(icon)) button->setIcon(icon);
+    } else if (QTabBar *tabBar = qobject_cast<QTabBar *>(widget)) {
+      for (int i = 0; i < tabBar->count(); i++) {
+        QIcon icon = tabBar->tabIcon(i);
+        if (redraw(icon)) tabBar->setTabIcon(i, icon);
+      }
+    } else if (QComboBox *combo = qobject_cast<QComboBox *>(widget)) {
+      for (int i = 0; i < combo->count(); i++) {
+        QIcon icon = combo->itemIcon(i);
+        if (redraw(icon)) combo->setItemIcon(i, icon);
+      }
+    }
+    widget->update();
+  }
 }
 
 //-----------------------------------------------------------------------------

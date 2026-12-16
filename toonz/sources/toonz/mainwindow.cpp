@@ -6,6 +6,7 @@
 // Tnz6 includes
 #include "menubar.h"
 #include "menubarcommandids.h"
+#include "animationfolder.h"
 #include "xsheetviewer.h"
 #include "viewerpane.h"
 #include "flipbook.h"
@@ -2187,7 +2188,13 @@ void MainWindow::defineActions() {
   createMenuLevelAction(
       MI_NewFolderLineLayer, QT_TR_NOOP("Nova camada de linha na pasta"), "",
       "new_folder_line_layer",
-      tr("Adiciona uma camada de linha em vetor à pasta de animação."));
+      tr("Adiciona uma camada de linha à pasta de animação. Ela é em pixel, ou "
+         "em vetor com a opção Linha em vetor ligada."));
+  createToggle(
+      MI_ToggleVectorLine, QT_TR_NOOP("Linha em vetor"), "",
+      AnimationFolder::isLineVector(), MenuLevelCommandType, "toggle_vector_line",
+      tr("Ligado, as próximas camadas de linha nascem em vetor. Desligado, em "
+         "pixel. As camadas que já existem não mudam."));
   createMenuLevelAction(
       MI_NewFolderPaintLayer, QT_TR_NOOP("Nova camada de cor na pasta"), "",
       "new_folder_paint_layer",

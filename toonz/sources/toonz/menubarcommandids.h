@@ -547,6 +547,7 @@
 #define MI_NewFolderLineLayer "MI_NewFolderLineLayer"
 #define MI_NewFolderPaintLayer "MI_NewFolderPaintLayer"
 #define MI_ToggleLooseLayer "MI_ToggleLooseLayer"
+#define MI_ToggleVectorLine "MI_ToggleVectorLine"
 #define MI_ToggleOutOfVideo "MI_ToggleOutOfVideo"
 #define MI_NewPegbar "MI_NewPegbar"
 

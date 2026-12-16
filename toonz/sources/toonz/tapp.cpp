@@ -42,6 +42,7 @@
 #include "toutputproperties.h"
 #include "toonz/palettecontroller.h"
 #include "toonz/levelset.h"
+#include "toonz/tproject.h"
 #include "toonz/toonzscene.h"
 #include "toonz/txshlevel.h"
 #include "toonz/txshcell.h"
@@ -64,6 +65,7 @@
 
 // Qt includes
 #include <QTimer>
+#include <QDateTime>
 #include <QDebug>
 #include <QEvent>
 #include <QCoreApplication>
@@ -223,7 +225,7 @@ TApp::TApp()
                        SLOT(onToolEditingFinished()));
 
   if (preferences->isAutosaveEnabled())
-    m_autosaveTimer->start(preferences->getAutosavePeriod() * 1000 * 60);
+    m_autosaveTimer->start(preferences->getAutosavePeriod() * 1000);
 
   UnitParameters::setCurrentDpiGetter(getCurrentDpi);
   assert(ret);
@@ -765,7 +767,9 @@ void TApp::onLevelColorStyleChanged() {
 void TApp::autosave() {
   ToonzScene *scene = getCurrentScene()->getScene();
 
-  if (!getCurrentScene()->getDirtyFlag()) return;
+  if (!Preferences::instance()->isAutosaveEnabled() ||
+      !getCurrentScene()->getDirtyFlag())
+    return;
 
   if (getCurrentTool()->isToolBusy()) {
     m_autosaveSuspended = true;
@@ -774,6 +778,32 @@ void TApp::autosave() {
     m_autosaveSuspended = false;
 
   if (m_saveInProgress) return;
+
+  // Never in the middle of a gesture, of a dialog or of the playback: try again
+  // in a moment (Atrito Studio)
+  if (QApplication::mouseButtons() != Qt::NoButton ||
+      QApplication::activeModalWidget() || QApplication::activePopupWidget() ||
+      m_currentFrame->isPlaying()) {
+    QTimer::singleShot(3000, this, SLOT(autosave()));
+    return;
+  }
+
+  // A scene with no name yet gets one, instead of asking for it every time
+  if (scene->isUntitled()) {
+    if (scene->getLevelSet()->getLevelCount() == 0) return;
+    TFilePath folder =
+        scene->decodeFilePath(scene->getProject()->getScenesPath());
+    QString name = tr("Sem nome") + " " +
+                   QDateTime::currentDateTime().toString("yyyy-MM-dd HH-mm-ss");
+    if (!IoCmd::saveScene(folder + TFilePath(name.toStdWString() + L".tnz"),
+                          IoCmd::AUTO_SAVE))
+      return;
+    // and now its drawings
+    if (Preferences::instance()->isAutosaveOtherFilesEnabled())
+      IoCmd::saveAll(IoCmd::AUTO_SAVE);
+    showMessage(tr("Cena salva automaticamente como \"%1\"").arg(name));
+    return;
+  }
 
   // DVGui::ProgressDialog pb(
   //    "Autosaving scene..." + toQString(scene->getScenePath()), 0, 0, 1);
@@ -788,6 +818,8 @@ void TApp::autosave() {
   }
 
   // pb.setValue(1);
+  showMessage(tr("Salvo automaticamente às %1")
+                  .arg(QTime::currentTime().toString("HH:mm:ss")));
 }
 
 //-----------------------------------------------------------------------------
@@ -802,8 +834,7 @@ void TApp::onToolEditingFinished() {
 
 void TApp::onStartAutoSave() {
   assert(Preferences::instance()->isAutosaveEnabled());
-  m_autosaveTimer->start(Preferences::instance()->getAutosavePeriod() * 1000 *
-                         60);
+  m_autosaveTimer->start(Preferences::instance()->getAutosavePeriod() * 1000);
 }
 
 //-----------------------------------------------------------------------------

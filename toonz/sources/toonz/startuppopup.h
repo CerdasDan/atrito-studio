@@ -43,7 +43,7 @@ class StartupPopup final : public DVGui::Dialog {
   DVGui::DoubleLineEdit *m_fpsFld;
   DVGui::DoubleLineEdit *m_resXFld;
   DVGui::DoubleLineEdit *m_resYFld;
-  DVGui::IntLineEdit *m_autoSaveTimeFld;
+  QComboBox *m_autoSaveTimeFld;
   QList<QString> m_sceneNames;
   QList<TFilePath> m_projectPaths;
   QCheckBox *m_showAtStartCB;

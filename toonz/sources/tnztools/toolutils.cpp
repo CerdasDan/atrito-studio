@@ -107,7 +107,7 @@ void ToolUtils::updateSaveBox(const TXshSimpleLevelP &sl, const TFrameId &fid) {
   ::updateSaveBox(img);
 
   TImageInfo *info = sl->getFrameInfo(fid, true);
-  ImageBuilder::setImageInfo(*info, img.getPointer());
+  if (info) ImageBuilder::setImageInfo(*info, img.getPointer());
 }
 
 //------------------------------------------------------------

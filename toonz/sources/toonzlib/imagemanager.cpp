@@ -296,6 +296,15 @@ TImageInfo *ImageManager::getInfo(const std::string &id, int imFlags,
   // Re-check as waiting may have changed the situation
   if (builder->areInfosCompatible(imFlags, extData)) return &builder->m_info;
 
+  // Atrito Studio: an image modified in memory may not be in the file yet, or
+  // be there under its old number. What counts is the one in memory. Reading the
+  // file would find nothing, or another drawing.
+  if (builder->m_cached && builder->m_modified) {
+    TImageP img = TImageCache::instance()->get(id, false);
+    if (img && ImageBuilder::setImageInfo(builder->m_info, img.getPointer()))
+      return &builder->m_info;
+  }
+
   TImageInfo info;
   if (builder->getInfo(info, imFlags, extData)) {
     builder->m_info = info;

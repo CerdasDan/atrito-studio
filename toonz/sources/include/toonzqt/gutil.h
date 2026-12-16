@@ -176,6 +176,10 @@ void DVAPI addPixmapToAllModesAndStates(QIcon &icon, const QPixmap &pixmap);
 // Atrito Studio: true when the theme in use is one of the 1 bit "Atrito" themes
 bool DVAPI isOneBitTheme();
 
+// Atrito Studio: draw again, with the colors of the theme in use, the icons of
+// every button and command. Call it after changing the theme
+void DVAPI refreshThemeIcons();
+
 QIcon DVAPI createQIcon(const QString &iconSVGName, bool useFullOpacity = false,
                         bool isForMenuItem = false, QSize newSize = QSize());
 QIcon DVAPI createQIconPNG(const char *iconPNGName);

@@ -136,7 +136,7 @@ StartupPopup::StartupPopup()
   m_removePresetBtn         = new QPushButton(tr("Remove"), this);
   m_showAtStartCB           = new QCheckBox(tr("Show this at startup"), this);
   m_autoSaveOnCB            = new QCheckBox(tr("Automatically Save Every "));
-  m_autoSaveTimeFld         = new IntLineEdit(this, 10);
+  m_autoSaveTimeFld         = new QComboBox(this);
   QPushButton *createButton = new QPushButton(tr("Create Scene"), this);
   QPushButton *newProjectButton = new QPushButton(tr("New Project..."), this);
 
@@ -172,11 +172,18 @@ StartupPopup::StartupPopup()
   m_dpiFld->setRange(1.0, (std::numeric_limits<double>::max)());
   m_resXFld->setRange(0.1, (std::numeric_limits<double>::max)());
   m_resYFld->setRange(0.1, (std::numeric_limits<double>::max)());
-  m_autoSaveTimeFld->setRange(1, (std::numeric_limits<int>::max)());
+  for (int seconds : {15, 30, 60, 120, 300, 600, 900, 1800})
+    m_autoSaveTimeFld->addItem(seconds < 60
+                                   ? tr("%1 segundos").arg(seconds)
+                                   : seconds == 60
+                                         ? tr("1 minuto")
+                                         : tr("%1 minutos").arg(seconds / 60),
+                               seconds);
   m_autoSaveOnCB->setChecked(Preferences::instance()->isAutosaveEnabled());
   m_autoSaveOnCB->setStyleSheet("QCheckBox{ background-color: none; }");
   m_autoSaveTimeFld->setEnabled(m_autoSaveOnCB->isChecked());
-  m_autoSaveTimeFld->setValue(Preferences::instance()->getAutosavePeriod());
+  m_autoSaveTimeFld->setCurrentIndex(m_autoSaveTimeFld->findData(
+      Preferences::instance()->getAutosavePeriod()));
   m_showAtStartCB->setChecked(Preferences::instance()->isStartupPopupEnabled());
   m_showAtStartCB->setStyleSheet("QCheckBox{ background-color: none; }");
   m_addPresetBtn->setStyleSheet(
@@ -307,9 +314,6 @@ StartupPopup::StartupPopup()
     m_buttonLayout->addStretch();
     m_buttonLayout->addWidget(m_autoSaveOnCB);
     m_buttonLayout->addWidget(m_autoSaveTimeFld);
-    QLabel *minutesLabel = new QLabel(tr("Minutes"), this);
-    minutesLabel->setStyleSheet("QLabel{ background-color: none; }");
-    m_buttonLayout->addWidget(minutesLabel);
   }
 
   TApp *app                 = TApp::instance();
@@ -352,7 +356,7 @@ StartupPopup::StartupPopup()
                        SLOT(animateClick()));
   ret = ret && connect(m_autoSaveOnCB, SIGNAL(stateChanged(int)), this,
                        SLOT(onAutoSaveOnChanged(int)));
-  ret = ret && connect(m_autoSaveTimeFld, SIGNAL(editingFinished()), this,
+  ret = ret && connect(m_autoSaveTimeFld, SIGNAL(activated(int)), this,
                        SLOT(onAutoSaveTimeChanged()));
   ret = ret && connect(m_projectsCB, SIGNAL(currentIndexChanged(int)), this,
                        SLOT(onProjectComboChanged(int)));
@@ -438,7 +442,8 @@ void StartupPopup::showEvent(QShowEvent *) {
   m_recentBox->setMinimumHeight(boxHeight);
   m_autoSaveOnCB->setChecked(Preferences::instance()->isAutosaveEnabled());
   m_autoSaveTimeFld->setEnabled(m_autoSaveOnCB->isChecked());
-  m_autoSaveTimeFld->setValue(Preferences::instance()->getAutosavePeriod());
+  m_autoSaveTimeFld->setCurrentIndex(m_autoSaveTimeFld->findData(
+      Preferences::instance()->getAutosavePeriod()));
   // update recent scenes
   // clear items if they exist first
   refreshRecentScenes();
@@ -1197,7 +1202,7 @@ void StartupPopup::onAutoSaveOnChanged(int index) {
 
 void StartupPopup::onAutoSaveTimeChanged() {
   Preferences::instance()->setValue(autosavePeriod,
-                                    m_autoSaveTimeFld->getValue());
+                                    m_autoSaveTimeFld->currentData());
 }
 
 //-----------------------------------------------------------------------------

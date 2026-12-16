@@ -528,30 +528,19 @@ void PreferencesPopup::onPathAliasPriorityChanged() {
 void PreferencesPopup::onStyleSheetTypeChanged() {
   QApplication::setOverrideCursor(Qt::WaitCursor);
 
+  // The icons follow the theme at once, with no restart (Atrito Studio)
   QString currentStyle = m_pref->getCurrentStyleSheet();
-  qApp->setStyleSheet(currentStyle);
-  QApplication::restoreOverrideCursor();
-
-  bool isDarkTheme = Preferences::instance()->getIconTheme();
-  bool themeCondition =
+  bool needsDarkIcons =
       currentStyle.contains("file:///") && (currentStyle.contains("Light") ||
                                             currentStyle.contains("Neutral")) ||
       currentStyle.contains("AtritoClaro") ||
       currentStyle.contains("imgs/black");
+  if (needsDarkIcons != m_pref->getIconTheme())
+    m_pref->setValue(iconTheme, needsDarkIcons);
 
-  if (themeCondition) {
-    if (!isDarkTheme) {
-      m_pref->setValue(iconTheme, true);
-      DVGui::MsgBoxInPopup(DVGui::MsgType(INFORMATION),
-                           tr("Please restart to reload the icons."));
-    }
-  } else {
-    if (isDarkTheme) {
-      m_pref->setValue(iconTheme, false);
-      DVGui::MsgBoxInPopup(DVGui::MsgType(INFORMATION),
-                           tr("Please restart to reload the icons."));
-    }
-  }
+  qApp->setStyleSheet(currentStyle);
+  refreshThemeIcons();
+  QApplication::restoreOverrideCursor();
 }
 
 //-----------------------------------------------------------------------------
@@ -856,8 +845,9 @@ void PreferencesPopup::onAutoSaveExternallyChanged() {
 //-----------------------------------------------------------------------------
 
 void PreferencesPopup::onAutoSavePeriodExternallyChanged() {
-  IntLineEdit* minuteFld = getUI<IntLineEdit*>(autosavePeriod);
-  minuteFld->setValue(m_pref->getIntValue(autosavePeriod));
+  QComboBox* periodCombo = getUI<QComboBox*>(autosavePeriod);
+  periodCombo->setCurrentIndex(
+      periodCombo->findData(m_pref->getIntValue(autosavePeriod)));
 }
 
 //-----------------------------------------------------------------------------
@@ -1305,7 +1295,7 @@ QString PreferencesPopup::getUIString(PreferencesItemId id) {
       {defaultViewerEnabled, tr("Use Default Viewer for Movie Formats")},
       {rasterOptimizedMemory, tr("Minimize Raster Memory Fragmentation*")},
       {autosaveEnabled, tr("Save Automatically")},
-      {autosavePeriod, tr("Interval (Minutes):")},
+      {autosavePeriod, tr("Salvar a cada:")},
       {autosaveSceneEnabled, tr("Automatically Save the Scene File")},
       {autosaveOtherFilesEnabled, tr("Automatically Save Non-Scene Files")},
       {startupPopupEnabled, tr("Show Startup Window when Tahoma2D Starts")},
@@ -1553,6 +1543,15 @@ QString PreferencesPopup::getUIString(PreferencesItemId id) {
 QList<ComboBoxItem> PreferencesPopup::getComboItemList(
     PreferencesItemId id) const {
   const static QMap<PreferencesItemId, QList<ComboBoxItem>> comboItemsTable = {
+      {autosavePeriod,
+       {{tr("15 segundos"), 15},
+        {tr("30 segundos"), 30},
+        {tr("1 minuto"), 60},
+        {tr("2 minutos"), 120},
+        {tr("5 minutos"), 300},
+        {tr("10 minutos"), 600},
+        {tr("15 minutos"), 900},
+        {tr("30 minutos"), 1800}}},
       {pathAliasPriority,
        {{tr("Project Folder Aliases (+drawings, +scenes, etc.)"),
          Preferences::ProjectFolderAliases},
@@ -2127,7 +2126,7 @@ QGridLayout* PreferencesPopup::createSavingLayout() {
   setupLayout(lay);
   QGridLayout* autoSaveLay = insertGroupBoxUI(autosaveEnabled, lay);
   {
-    insertUI(autosavePeriod, autoSaveLay);
+    insertUI(autosavePeriod, autoSaveLay, getComboItemList(autosavePeriod));
     insertUI(autosaveSceneEnabled, autoSaveLay);
     insertUI(autosaveOtherFilesEnabled, autoSaveLay);
   }
@@ -2191,7 +2190,9 @@ QGridLayout* PreferencesPopup::createImportExportLayout() {
     insertUI(rhubarbTimeout, rhubarbOptionsLay);
   }
 
+#ifdef _WIN32  // the only system that defines it
   insertUI(lazyNezumiCanvasFocusEnabled, lay);
+#endif
 
   lay->setRowStretch(lay->rowCount(), 1);
   return lay;

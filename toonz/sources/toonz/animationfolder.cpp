@@ -32,6 +32,7 @@
 
 // TnzCore includes
 #include "historytypes.h"
+#include "tenv.h"
 #include "tpalette.h"
 #include "tundo.h"
 
@@ -486,6 +487,9 @@ namespace {
 
 enum LayerKind { Sketch, Line, Paint };
 
+// The line is drawn in pixels, unless the user wants vectors
+TEnv::IntVar VectorLine("AnimationFolderVectorLine", 0);
+
 struct NewLayer {
   TXshColumnP m_column;
   TXshSimpleLevelP m_level;  // 0 for the folder
@@ -570,7 +574,7 @@ NewLayer createLayer(LayerKind kind, const QString &name, int folderId,
 
   TApp *app         = TApp::instance();
   ToonzScene *scene = app->getCurrentScene()->getScene();
-  int type          = kind == Line ? PLI_XSHLEVEL : TZP_XSHLEVEL;
+  int type = kind == Line && VectorLine ? PLI_XSHLEVEL : TZP_XSHLEVEL;
   // file names without accents, to travel between computers
   std::wstring levelName =
       L"pasta" + std::to_wstring(folderId) + L"_" + fileNames[kind];
@@ -786,6 +790,17 @@ void toggleOutOfVideo() {
 
 //-----------------------------------------------------------------------------
 
+class ToggleVectorLineCommand final : public MenuItemHandler {
+public:
+  ToggleVectorLineCommand() : MenuItemHandler(MI_ToggleVectorLine) {}
+  void execute() override {
+    VectorLine =
+        CommandManager::instance()->getAction(MI_ToggleVectorLine)->isChecked()
+            ? 1
+            : 0;
+  }
+} toggleVectorLineCommand;
+
 class ToggleOutOfVideoCommand final : public MenuItemHandler {
 public:
   ToggleOutOfVideoCommand() : MenuItemHandler(MI_ToggleOutOfVideo) {}
@@ -817,3 +832,7 @@ public:
 } toggleLooseLayerCommand;
 
 }  // namespace
+
+//-----------------------------------------------------------------------------
+
+bool AnimationFolder::isLineVector() { return VectorLine != 0; }

@@ -168,7 +168,7 @@ public:
   bool isAutosaveEnabled() const { return getBoolValue(autosaveEnabled); }
   int getAutosavePeriod() const {
     return getIntValue(autosavePeriod);
-  }  // minutes
+  }  // seconds
   bool isAutosaveSceneEnabled() const {
     return getBoolValue(autosaveSceneEnabled);
   }

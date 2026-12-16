@@ -466,6 +466,7 @@ void TopBar::loadMenubar() {
     addMenuItem(newMenu, MI_NewFolderSketchLayer);
     addMenuItem(newMenu, MI_NewFolderLineLayer);
     addMenuItem(newMenu, MI_NewFolderPaintLayer);
+    addMenuItem(newMenu, MI_ToggleVectorLine);
     addMenuItem(newMenu, MI_ToggleLooseLayer);
     addMenuItem(newMenu, MI_ToggleOutOfVideo);
   }

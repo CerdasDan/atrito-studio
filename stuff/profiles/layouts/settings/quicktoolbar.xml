@@ -4,6 +4,7 @@
     <command>MI_NewFolderSketchLayer</command>
     <command>MI_NewFolderLineLayer</command>
     <command>MI_NewFolderPaintLayer</command>
+    <command>MI_ToggleVectorLine</command>
     <command>MI_ToggleLooseLayer</command>
     <separator/>
     <command>MI_CreateBlankDrawing</command>
