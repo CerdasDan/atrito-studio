@@ -2,6 +2,12 @@
 
 cd toonz\build
 
+REM Atrito Studio: without the program there is no package
+IF NOT EXIST RelWithDebInfo\Tahoma2D.exe (
+   echo "Tahoma2D.exe was not built"
+   exit /b 1
+)
+
 echo ">>> Creating Tahoma2D directory"
 
 IF EXIST Tahoma2D rmdir /S /Q Tahoma2D

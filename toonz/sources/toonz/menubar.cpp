@@ -930,7 +930,8 @@ TopBar::TopBar(QWidget *parent) : QToolBar(parent) {
 void TopBar::paintEvent(QPaintEvent *e) {
   // the symbol follows the theme
   const bool light = Preferences::instance()->getIconTheme();
-  if (m_logo->pixmap() == nullptr || m_logo->property("light") != light) {
+  const QVariant shown = m_logo->property("light");
+  if (!shown.isValid() || shown.toBool() != light) {
     m_logo->setProperty("light", light);
     m_logo->setPixmap(Atrito::symbol(QSize(30, 30), light));
   }
