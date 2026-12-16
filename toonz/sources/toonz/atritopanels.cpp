@@ -1441,7 +1441,7 @@ void FunctionSearch::paintEvent(QPaintEvent *e) {
 void FunctionSearch::search() {
   m_list->clear();
   const QStringList words =
-      withoutAccents(text()).split(' ', QString::SkipEmptyParts);
+      withoutAccents(text()).split(' ', Qt::SkipEmptyParts);
   if (words.isEmpty()) {
     m_list->hide();
     return;
