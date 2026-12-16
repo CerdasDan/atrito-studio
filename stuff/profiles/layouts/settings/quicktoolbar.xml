@@ -1,5 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <commandbar>
+    <command>MI_NewAnimationFolder</command>
+    <command>MI_NewFolderSketchLayer</command>
+    <command>MI_NewFolderLineLayer</command>
+    <command>MI_NewFolderPaintLayer</command>
+    <command>MI_ToggleLooseLayer</command>
+    <separator/>
     <command>MI_ToggleAutoCreate</command>
     <command>MI_ToggleCreationInHoldCells</command>
     <command>MI_ToggleAutoStretch</command>

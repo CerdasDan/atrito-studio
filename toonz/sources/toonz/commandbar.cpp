@@ -131,6 +131,21 @@ void CommandBar::fillToolbar(CommandBar *toolbar, CommandBarType barType,
           QAction *action =
               CommandManager::instance()->getAction(cmdStr.c_str());
           if (action) toolbar->addAction(action);
+
+          // Animation folder buttons say what they do
+          static const std::map<std::string, const char *> labels = {
+              {MI_NewAnimationFolder, QT_TR_NOOP("Pasta")},
+              {MI_NewFolderSketchLayer, QT_TR_NOOP("Esboço")},
+              {MI_NewFolderLineLayer, QT_TR_NOOP("Linha")},
+              {MI_NewFolderPaintLayer, QT_TR_NOOP("Cor")},
+              {MI_ToggleLooseLayer, QT_TR_NOOP("Soltar")}};
+          auto label = labels.find(cmdStr);
+          if (action && label != labels.end()) {
+            action->setIconText(tr(label->second));
+            if (QToolButton *button = qobject_cast<QToolButton *>(
+                    toolbar->widgetForAction(action)))
+              button->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+          }
         } else if (reader.name() == "separator") {
           toolbar->addSeparator();
           reader.skipCurrentElement();

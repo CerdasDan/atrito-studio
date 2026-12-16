@@ -581,6 +581,9 @@ public:
   static std::vector<TFrameId> m_oldFids;
   static std::vector<TFrameId> m_newFids;
   static bool m_isLevelRenumbererd;
+  //! In an animation folder, a hold is the same drawing: only an explicit
+  //! command makes a new one there (Atrito Studio)
+  static bool m_newDrawingRequested;
 
 protected:
   std::string m_name;  //!< The tool's name.

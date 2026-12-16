@@ -89,7 +89,12 @@ protected:
     eCamstandTransparent43 = 0x20,  // obsoleto, solo per retrocompatibilita'
     eInvertedMask          = 0x80,
     eRenderMask            = 0x100, // Obsolete but don't remove or it may impact older scens
-    eAlphaLocked           = 0x200
+    eAlphaLocked           = 0x200,
+
+    // Atrito Studio. Spare bits of the status word, which Tahoma2D reads and
+    // writes back untouched: scenes stay readable by both programs.
+    eLooseInFolder   = 0x10000,
+    eAnimationFolder = 0x20000
   };
 
   TRaster32P m_icon;
@@ -297,6 +302,19 @@ Set column color tag to \b colorTag.
   int folderDepth();
 
   TXshColumn *getParentFolder(int position = -1) const;
+
+  // Animation folder (Atrito Studio): a folder whose layers share the same
+  // timing. A layer can be let loose, to have a timing of its own.
+  bool isAnimationFolder() const;
+  void setAnimationFolder(bool on);
+  bool isLooseInFolder() const;
+  void setLooseInFolder(bool on);
+  //! The animation folder directly containing this column, if any
+  TXshColumn *getAnimationFolder() const;
+  bool followsAnimationFolder() const {
+    return !isLooseInFolder() && getAnimationFolder();
+  }
+
   bool isParentFolderCamstandVisible() const;
   bool isParentFolderPreviewVisible() const;
   bool isParentFolderLocked() const;

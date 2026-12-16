@@ -6,6 +6,7 @@
 #include "xsheetviewer.h"
 #include "tapp.h"
 #include "menubarcommandids.h"
+#include "animationfolder.h"
 #include "cellselection.h"
 #include "keyframeselection.h"
 #include "filmstripselection.h"
@@ -3353,6 +3354,13 @@ void CellArea::drawFolderColumn(QPainter &p, int r0, int r1, int col) {
   QColor selectedCellColor = m_viewer->getSelectedFolderColumnColor();
   QColor sideColor         = m_viewer->getFolderColumnBorderColor();
 
+  // An animation folder shows the timing its layers share (Atrito Studio)
+  TXshCellColumn *timing = 0;
+  if (xsh->getColumn(col)->isAnimationFolder()) {
+    int timingCol = AnimationFolder::getTimingLayer(xsh, col);
+    if (timingCol >= 0) timing = xsh->getColumn(timingCol)->getCellColumn();
+  }
+
   TCellSelection *cellSelection     = m_viewer->getCellSelection();
   TColumnSelection *columnSelection = m_viewer->getColumnSelection();
   bool isColSelected                = columnSelection->isColumnSelected(col);
@@ -3388,6 +3396,28 @@ void CellArea::drawFolderColumn(QPainter &p, int r0, int r1, int col) {
       p.fillRect(rect.adjusted(0, 0, 0, 1), QBrush(tmpCellColor));
     else
       p.fillRect(rect, QBrush(tmpCellColor));
+
+    if (timing) {
+      TXshCell cell = timing->getCell(row);
+      if (!cell.isEmpty() && !cell.getFrameId().isStopFrame()) {
+        bool isStart   = row == 0 || timing->getCell(row - 1) != cell;
+        QColor boxColor = isSelected ? selectedCellColor : cellColor;
+        if (!isStart) boxColor.setAlpha(110);
+        p.fillRect(isStart ? rect.adjusted(1, 1, 0, 0) : rect, boxColor);
+        if (isStart) {
+          QFont font = p.font(), boldFont = font;
+          boldFont.setBold(true);
+          p.setFont(boldFont);
+          p.setPen(Qt::black);
+          // wide numbers go over the hold that follows
+          p.drawText(rect.adjusted(3, 0, 12, 0),
+                     Qt::AlignLeft | Qt::AlignVCenter | Qt::TextSingleLine,
+                     QString::fromStdString(cell.getFrameId().expand(
+                         TFrameId::NO_PAD)));
+          p.setFont(font);
+        }
+      }
+    }
 
     // cell mark
     int markId = xsh->getColumn(col)->getCellColumn()->getCellMark(row);

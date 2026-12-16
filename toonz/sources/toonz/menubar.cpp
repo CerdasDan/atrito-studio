@@ -461,6 +461,12 @@ void TopBar::loadMenubar() {
     newMenu->addSeparator();
     addMenuItem(newMenu, MI_NewPegbar);
     addMenuItem(newMenu, MI_NewFolder);
+    newMenu->addSeparator();
+    addMenuItem(newMenu, MI_NewAnimationFolder);
+    addMenuItem(newMenu, MI_NewFolderSketchLayer);
+    addMenuItem(newMenu, MI_NewFolderLineLayer);
+    addMenuItem(newMenu, MI_NewFolderPaintLayer);
+    addMenuItem(newMenu, MI_ToggleLooseLayer);
   }
   addMenuItem(levelMenu, MI_LoadLevel);
   addMenuItem(levelMenu, MI_SaveLevel);

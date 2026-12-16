@@ -1,6 +1,7 @@
 
 
 #include "tapp.h"
+#include "animationfolder.h"
 
 #include "tenv.h"
 
@@ -248,6 +249,7 @@ void TApp::init() {
   IoCmd::newScene();
   m_currentColumn->setColumnIndex(0);
   m_currentFrame->setFrame(0);
+  AnimationFolderSync::instance();
   m_isStarting = false;
 }
 

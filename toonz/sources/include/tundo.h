@@ -74,6 +74,12 @@ public:
 
   void add(TUndo *undo);
 
+  //! Makes \b undo part of the last operation, so that both are undone
+  //! together. Returns false, without taking the ownership of \b undo, when
+  //! there is no operation to join.
+  bool mergeIntoLast(TUndo *undo);
+  bool isInBlock() const;
+
   bool undo();
   bool redo();
 

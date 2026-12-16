@@ -117,6 +117,7 @@ set(MOC_HEADERS
     xshcellviewer.h
     xshcolumnviewer.h
     xsheetviewer.h
+    animationfolder.h
     xshnoteviewer.h
     xshrowviewer.h
     quicktoolbar.h
@@ -240,6 +241,7 @@ set(SOURCES
     xshcolumnviewer.cpp
     xsheetdragtool.cpp
     xsheetviewer.cpp
+    animationfolder.cpp
     xshnoteviewer.cpp
     xshrowviewer.cpp
     quicktoolbar.cpp

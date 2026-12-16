@@ -5,6 +5,7 @@
 #include "xsheetviewer.h"
 #include "tapp.h"
 #include "menubarcommandids.h"
+#include "animationfolder.h"
 #include "columnselection.h"
 #include "xsheetdragtool.h"
 
@@ -1534,9 +1535,23 @@ void ColumnArea::DrawHeader::drawColumnName() const {
     }
   }
 
+  // Animation folders stand out from their layers, and tell how many they
+  // have; the layers with a timing of their own are marked (Atrito Studio)
+  QString text   = QString(name.c_str());
+  QFont font     = p.font();
+  bool animation = column && column->isAnimationFolder();
+  if (animation) {
+    int count      = (int)AnimationFolder::getLayers(xsh, col).size();
+    QFont boldFont = font;
+    boldFont.setBold(true);
+    p.setFont(boldFont);
+    text += QString("  (%1)").arg(count);
+  } else if (column && AnimationFolder::isLoose(xsh, col))
+    text += ", " + QObject::tr("solta");
+
   p.drawText(columnName.adjusted(leftadj, vertAdj, rightadj, vertAdj),
-             Qt::AlignLeft | valign | Qt::TextSingleLine,
-             QString(name.c_str()));
+             Qt::AlignLeft | valign | Qt::TextSingleLine, text);
+  if (animation) p.setFont(font);
 }
 
 void ColumnArea::DrawHeader::drawThumbnail(QPixmap &iconPixmap) const {
@@ -4273,6 +4288,15 @@ void ColumnArea::contextMenuEvent(QContextMenuEvent *event) {
       menu.addAction(cmdManager->getAction(MI_NewNoteLevel));
       menu.addAction(cmdManager->getAction(MI_NewPegbar));
       menu.addAction(cmdManager->getAction(MI_NewFolder));
+      menu.addSeparator();
+      menu.addAction(cmdManager->getAction(MI_NewAnimationFolder));
+      if (AnimationFolder::getFolder(xsh, m_menuCol) >= 0) {
+        menu.addAction(cmdManager->getAction(MI_NewFolderSketchLayer));
+        menu.addAction(cmdManager->getAction(MI_NewFolderLineLayer));
+        menu.addAction(cmdManager->getAction(MI_NewFolderPaintLayer));
+        if (!xsh->isFolderColumn(m_menuCol))
+          menu.addAction(cmdManager->getAction(MI_ToggleLooseLayer));
+      }
       if (!o->isVerticalTimeline()) {
         menu.addSeparator();
         menu.addAction(cmdManager->getAction(MI_RemoveEmptyColumns));

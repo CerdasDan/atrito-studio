@@ -2173,6 +2173,31 @@ void MainWindow::defineActions() {
 
   createMenuLevelAction(MI_NewFolder, QT_TR_NOOP("New Folder"), "",
                         "new_folder_column");
+  createMenuLevelAction(
+      MI_NewAnimationFolder, QT_TR_NOOP("Nova pasta de animação"), "",
+      "new_animation_folder",
+      tr("Cria uma pasta com as camadas Esboço, Linha e Cor.") + separator +
+          tr("As camadas da pasta têm sempre o mesmo tempo: mexeu em uma, "
+             "todas acompanham."));
+  createMenuLevelAction(
+      MI_NewFolderSketchLayer, QT_TR_NOOP("Nova camada de esboço na pasta"), "",
+      "new_folder_sketch_layer",
+      tr("Adiciona uma camada de esboço à pasta de animação.") + separator +
+          tr("O esboço aparece enquanto você desenha, mas não sai no vídeo."));
+  createMenuLevelAction(
+      MI_NewFolderLineLayer, QT_TR_NOOP("Nova camada de linha na pasta"), "",
+      "new_folder_line_layer",
+      tr("Adiciona uma camada de linha em vetor à pasta de animação."));
+  createMenuLevelAction(
+      MI_NewFolderPaintLayer, QT_TR_NOOP("Nova camada de cor na pasta"), "",
+      "new_folder_paint_layer",
+      tr("Adiciona uma camada de pintura à pasta de animação. Serve para cor, "
+         "sombra e luz."));
+  createMenuLevelAction(
+      MI_ToggleLooseLayer, QT_TR_NOOP("Soltar ou prender o tempo da camada"),
+      "", "toggle_loose_layer",
+      tr("Solta a camada, para ela ter um tempo só dela, ou faz ela voltar a "
+         "seguir o tempo da pasta."));
   createMenuLevelAction(MI_NewPegbar, QT_TR_NOOP("New Pegbar"), "",
                         "pegbar");
 

@@ -10,6 +10,7 @@
 #include "cellkeyframedata.h"
 #include "filmstripcommand.h"
 #include "menubarcommandids.h"
+#include "animationfolder.h"
 #include "timestretchpopup.h"
 #include "tapp.h"
 #include "xsheetviewer.h"
@@ -1434,7 +1435,8 @@ class CreateBlankDrawingUndo final : public ToolUtils::TToolUndo {
 public:
   CreateBlankDrawingUndo(TXshSimpleLevel *level, const TFrameId &frameId,
                          bool levelCreated, const TPaletteP &oldPalette)
-      : TToolUndo(level, frameId, true, levelCreated, oldPalette) {}
+      : TToolUndo(level, frameId, true, levelCreated, oldPalette,
+                  TTool::m_isLevelRenumbererd) {}
 
   ~CreateBlankDrawingUndo() {}
 
@@ -1513,7 +1515,8 @@ class DuplicateDrawingUndo final : public ToolUtils::TToolUndo {
 public:
   DuplicateDrawingUndo(TXshSimpleLevel *level, const TFrameId &srcFrameId,
                        const TFrameId &tgtFrameId)
-      : TToolUndo(level, tgtFrameId, true) {
+      : TToolUndo(level, tgtFrameId, true, false, 0,
+                  TTool::m_isLevelRenumbererd) {
     origFrameId = srcFrameId;
     dupFrameId  = tgtFrameId;
   }
@@ -3309,7 +3312,16 @@ void TCellSelection::createBlankDrawing(int row, int col, bool multiple) {
     Preferences::instance()->setValue(EnableCreationInHoldCells, true, false);
   //------------------
 
-  TImage *img = toolHandle->getTool()->touchImage();
+  // In an animation folder, the drawing that is already here stays: the new
+  // one goes to the next frame (Atrito Studio)
+  if (!multiple && column && column->followsAnimationFolder() &&
+      !xsh->getCell(row, col).isEmpty() &&
+      (row == 0 || xsh->getCell(row, col) != xsh->getCell(row - 1, col)))
+    TApp::instance()->getCurrentFrame()->setCurrentFrame(++row + 1);
+
+  TTool::m_newDrawingRequested = true;
+  TImage *img                  = toolHandle->getTool()->touchImage();
+  TTool::m_newDrawingRequested = false;
 
   TXshCell cell       = xsh->getCell(row, col);
   TXshSimpleLevel *sl = cell.getSimpleLevel();
@@ -3626,6 +3638,9 @@ void TCellSelection::duplicateFrame(int row, int col, bool multiple) {
   FilmstripCmd::duplicateFrameWithoutUndo(sl, srcFrame, targetFrame);
 
   TApp::instance()->getCurrentLevel()->notifyLevelChange();
+
+  // the other layers of an animation folder get their copies too
+  AnimationFolderSync::instance()->addDuplicate(srcFrame, targetFrame);
 
   DuplicateDrawingUndo *undo =
       new DuplicateDrawingUndo(sl, srcFrame, targetFrame);

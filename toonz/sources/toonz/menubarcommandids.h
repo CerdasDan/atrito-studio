@@ -542,6 +542,11 @@
 #define MI_OpenAlignmentPanel "MI_OpenAlignmentPanel"
 
 #define MI_NewFolder "MI_NewFolder"
+#define MI_NewAnimationFolder "MI_NewAnimationFolder"
+#define MI_NewFolderSketchLayer "MI_NewFolderSketchLayer"
+#define MI_NewFolderLineLayer "MI_NewFolderLineLayer"
+#define MI_NewFolderPaintLayer "MI_NewFolderPaintLayer"
+#define MI_ToggleLooseLayer "MI_ToggleLooseLayer"
 #define MI_NewPegbar "MI_NewPegbar"
 
 #define MI_ShowSymmetryGuide "MI_ShowSymmetryGuide"

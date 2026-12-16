@@ -153,6 +153,7 @@ std::set<TFrameId> TTool::m_selectedFrames = std::set<TFrameId>();
 bool TTool::m_isLevelCreated               = false;
 bool TTool::m_isFrameCreated               = false;
 bool TTool::m_isLevelRenumbererd           = false;
+bool TTool::m_newDrawingRequested          = false;
 
 // m_cellsData
 // brutto brutto. fix quick & dirty del baco #6213 (undo con animation sheet)
@@ -365,6 +366,10 @@ TImage *TTool::touchImage(bool forDuplicate) {
   TXsheetHandle *currentXsheet = m_application->getCurrentXsheet();
   TXsheet *xsh                 = currentXsheet->getXsheet();
   if (!xsh) return 0;
+
+  if (!m_newDrawingRequested && !forDuplicate && xsh->getColumn(col) &&
+      xsh->getColumn(col)->followsAnimationFolder())
+    isCreateInHoldCellsEnabled = false;
 
   TXshCell cell       = xsh->getCell(row, col);
   bool isImplicitCell = xsh->isImplicitCell(row, col);

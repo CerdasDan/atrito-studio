@@ -1054,6 +1054,29 @@ TXshColumn *TXshColumn::getParentFolder(int position) const {
 
 //-----------------------------------------------------------------------------
 
+bool TXshColumn::isAnimationFolder() const {
+  return getColumnType() == eFolderType && (m_status & eAnimationFolder) != 0;
+}
+
+void TXshColumn::setAnimationFolder(bool on) {
+  m_status = on ? m_status | eAnimationFolder : m_status & ~eAnimationFolder;
+}
+
+bool TXshColumn::isLooseInFolder() const {
+  return (m_status & eLooseInFolder) != 0;
+}
+
+void TXshColumn::setLooseInFolder(bool on) {
+  m_status = on ? m_status | eLooseInFolder : m_status & ~eLooseInFolder;
+}
+
+TXshColumn *TXshColumn::getAnimationFolder() const {
+  TXshColumn *folder = getParentFolder();
+  return folder && folder->isAnimationFolder() ? folder : 0;
+}
+
+//-----------------------------------------------------------------------------
+
 bool TXshColumn::isParentFolderCamstandVisible() const {
   if (m_folderId.isEmpty()) return true;
   TXshColumn *column = getParentFolder();

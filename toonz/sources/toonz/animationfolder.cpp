@@ -1,0 +1,745 @@
+#include "animationfolder.h"
+
+// Tnz6 includes
+#include "menubarcommandids.h"
+#include "filmstripcommand.h"
+#include "tapp.h"
+
+// TnzQt includes
+#include "toonzqt/dvdialog.h"
+#include "toonzqt/icongenerator.h"
+#include "toonzqt/menubarcommand.h"
+
+// TnzTools includes
+#include "tools/tool.h"
+#include "tools/toolutils.h"
+
+// TnzLib includes
+#include "toonz/levelset.h"
+#include "toonz/palettecontroller.h"
+#include "toonz/tcolumnhandle.h"
+#include "toonz/tframehandle.h"
+#include "toonz/toonzscene.h"
+#include "toonz/tscenehandle.h"
+#include "toonz/tstageobject.h"
+#include "toonz/txshchildlevel.h"
+#include "toonz/txsheet.h"
+#include "toonz/txsheethandle.h"
+#include "toonz/txshfoldercolumn.h"
+#include "toonz/txshlevelcolumn.h"
+#include "toonz/txshlevelhandle.h"
+#include "toonz/txshleveltypes.h"
+
+// TnzCore includes
+#include "historytypes.h"
+#include "tpalette.h"
+#include "tundo.h"
+
+// Qt includes
+#include <QTimer>
+
+#include <set>
+
+//=============================================================================
+// AnimationFolder
+//-----------------------------------------------------------------------------
+
+std::vector<TXshCell> AnimationFolder::getCells(TXshColumn *column) {
+  std::vector<TXshCell> cells;
+  TXshCellColumn *cellColumn = column ? column->getCellColumn() : 0;
+  if (!cellColumn || cellColumn->isEmpty()) return cells;
+  cells.resize(cellColumn->getMaxFrame() + 1);
+  if (!cells.empty())
+    cellColumn->getCells(0, (int)cells.size(), &cells[0], false, false);
+  while (!cells.empty() && cells.back().isEmpty()) cells.pop_back();
+  return cells;
+}
+
+//-----------------------------------------------------------------------------
+
+TXshSimpleLevel *AnimationFolder::getLevel(const std::vector<TXshCell> &cells) {
+  TXshLevel *level = 0;
+  for (const TXshCell &cell : cells) {
+    if (cell.isEmpty()) continue;
+    if (level && level != cell.m_level.getPointer()) return 0;
+    level = cell.m_level.getPointer();
+  }
+  return level ? level->getSimpleLevel() : 0;
+}
+
+//-----------------------------------------------------------------------------
+
+bool AnimationFolder::sameTiming(const std::vector<TXshCell> &a,
+                                 const std::vector<TXshCell> &b) {
+  if (a.size() != b.size()) return false;
+  for (size_t i = 0; i < a.size(); i++) {
+    if (a[i].isEmpty() != b[i].isEmpty()) return false;
+    if (!a[i].isEmpty() && a[i].getFrameId() != b[i].getFrameId()) return false;
+  }
+  return true;
+}
+
+//-----------------------------------------------------------------------------
+
+int AnimationFolder::getFolder(TXsheet *xsh, int col) {
+  TXshColumn *column = col >= 0 ? xsh->getColumn(col) : 0;
+  if (!column) return -1;
+  if (column->isAnimationFolder()) return col;
+  TXshColumn *folder = column->getAnimationFolder();
+  return folder ? folder->getIndex() : -1;
+}
+
+//-----------------------------------------------------------------------------
+
+std::vector<int> AnimationFolder::getLayers(TXsheet *xsh, int folderCol) {
+  std::vector<int> layers;
+  TXshColumn *folder = folderCol >= 0 ? xsh->getColumn(folderCol) : 0;
+  if (!folder || !folder->getFolderColumn()) return layers;
+  int id = folder->getFolderColumn()->getFolderColumnFolderId();
+  for (int c = folderCol - 1; c >= 0; c--) {
+    TXshColumn *column = xsh->getColumn(c);
+    if (!column || !column->isContainedInFolder(id)) break;
+    if (column->getFolderId() == id && column->getLevelColumn())
+      layers.push_back(c);
+  }
+  return layers;
+}
+
+//-----------------------------------------------------------------------------
+
+int AnimationFolder::getTimingLayer(TXsheet *xsh, int folderCol) {
+  for (int c : getLayers(xsh, folderCol)) {
+    TXshColumn *column = xsh->getColumn(c);
+    if (!column->isLooseInFolder() && getLevel(getCells(column))) return c;
+  }
+  return -1;
+}
+
+//-----------------------------------------------------------------------------
+
+bool AnimationFolder::isLoose(TXsheet *xsh, int col) {
+  TXshColumn *column = col >= 0 ? xsh->getColumn(col) : 0;
+  if (!column || !column->getLevelColumn() || !column->getAnimationFolder())
+    return false;
+  if (column->isLooseInFolder()) return true;
+  int first = getTimingLayer(xsh, getFolder(xsh, col));
+  return first >= 0 && first != col &&
+         !sameTiming(getCells(column), getCells(xsh->getColumn(first)));
+}
+
+//=============================================================================
+// Undo
+//-----------------------------------------------------------------------------
+
+namespace {
+
+using namespace AnimationFolder;
+
+void notifyChange() {
+  TApp *app = TApp::instance();
+  app->getCurrentScene()->setDirtyFlag(true);
+  app->getCurrentXsheet()->notifyXsheetChanged();
+  app->getCurrentLevel()->notifyLevelChange();
+}
+
+//-----------------------------------------------------------------------------
+
+void setCells(TXsheet *xsh, int col, std::vector<TXshCell> cells) {
+  TXshColumn *column         = xsh->getColumn(col);
+  TXshCellColumn *cellColumn = column ? column->getCellColumn() : 0;
+  if (!cellColumn) return;
+  // empty cells at the end, to clear what was there
+  cells.resize(std::max((int)cells.size(), cellColumn->getMaxFrame() + 1));
+  if (cells.empty()) return;
+  cellColumn->setCells(0, (int)cells.size(), &cells[0]);
+  xsh->updateFrameCount();
+}
+
+//-----------------------------------------------------------------------------
+
+void renumber(TXshSimpleLevel *sl, const std::vector<TFrameId> &oldFids,
+              const std::vector<TFrameId> &newFids) {
+  if (oldFids == newFids) return;
+  TXsheet *xsh = TApp::instance()->getCurrentScene()->getScene()->getTopXsheet();
+  std::vector<TXshChildLevel *> childLevels;
+  ToolUtils::doUpdateXSheet(sl, oldFids, newFids, xsh, childLevels);
+  sl->renumber(newFids);
+}
+
+//-----------------------------------------------------------------------------
+
+// What was done to a layer to make it follow another one
+struct LayerChange {
+  int m_col;
+  TXshSimpleLevelP m_level;
+  std::vector<TXshCell> m_oldCells, m_newCells;
+  std::vector<TFrameId> m_oldFids, m_newFids;  // before any frame is created
+  std::vector<std::pair<TFrameId, TImageP>> m_created;
+  bool m_oldLoose, m_newLoose;
+};
+
+//-----------------------------------------------------------------------------
+
+class FollowTimingUndo final : public TUndo {
+  std::vector<LayerChange> m_changes;
+  QString m_name;
+
+public:
+  FollowTimingUndo(const std::vector<LayerChange> &changes, const QString &name)
+      : m_changes(changes), m_name(name) {}
+
+  void redo() const override {
+    TXsheet *xsh = TApp::instance()->getCurrentXsheet()->getXsheet();
+    for (const LayerChange &c : m_changes) {
+      TXshSimpleLevel *sl = c.m_level.getPointer();
+      if (sl) {
+        renumber(sl, c.m_oldFids, c.m_newFids);
+        for (const std::pair<TFrameId, TImageP> &frame : c.m_created) {
+          sl->setFrame(frame.first, frame.second->cloneImage());
+          IconGenerator::instance()->invalidate(sl, frame.first);
+        }
+        sl->setDirtyFlag(true);
+      }
+      setCells(xsh, c.m_col, c.m_newCells);
+      if (TXshColumn *column = xsh->getColumn(c.m_col))
+        column->setLooseInFolder(c.m_newLoose);
+    }
+    notifyChange();
+  }
+
+  void undo() const override {
+    TXsheet *xsh = TApp::instance()->getCurrentXsheet()->getXsheet();
+    for (auto it = m_changes.rbegin(); it != m_changes.rend(); ++it) {
+      const LayerChange &c = *it;
+      TXshSimpleLevel *sl  = c.m_level.getPointer();
+      if (sl) {
+        for (const std::pair<TFrameId, TImageP> &frame : c.m_created)
+          sl->eraseFrame(frame.first);
+        renumber(sl, c.m_newFids, c.m_oldFids);
+        sl->setDirtyFlag(true);
+      }
+      setCells(xsh, c.m_col, c.m_oldCells);
+      if (TXshColumn *column = xsh->getColumn(c.m_col))
+        column->setLooseInFolder(c.m_oldLoose);
+    }
+    notifyChange();
+  }
+
+  int getSize() const override {
+    int size = sizeof(*this);
+    for (const LayerChange &c : m_changes)
+      size += sizeof(c) + (int)((c.m_oldCells.size() + c.m_newCells.size()) *
+                                sizeof(TXshCell));
+    return size;
+  }
+
+  QString getHistoryString() override { return m_name; }
+  int getHistoryType() override { return HistoryType::Xsheet; }
+};
+
+//-----------------------------------------------------------------------------
+
+// Prepares the change that gives a layer the timing of the leader. The frames
+// the level is missing are to be created: copies, for the duplicated ones, and
+// blanks. False when it cannot be done without touching other drawings.
+bool makeFollow(TXsheet *xsh, int col, const std::vector<TXshCell> &leader,
+                const std::vector<TFrameId> &oldFids,
+                const std::vector<TFrameId> &newFids,
+                const std::vector<std::pair<TFrameId, TFrameId>> &duplicates,
+                LayerChange &change) {
+  TXshColumn *column  = xsh->getColumn(col);
+  change.m_col        = col;
+  change.m_oldCells   = getCells(column);
+  change.m_oldLoose   = column->isLooseInFolder();
+  change.m_newLoose   = false;
+  TXshSimpleLevel *sl = getLevel(change.m_oldCells);
+  if (!sl || sl->isReadOnly() || sl->isSubsequence() || sl->isSingleFileLevel())
+    return false;
+  change.m_level = sl;
+
+  // Renumbering, when the operation inserted a drawing among the others
+  sl->getFids(change.m_oldFids);
+  change.m_newFids = change.m_oldFids;
+  for (TFrameId &fid : change.m_newFids)
+    for (size_t i = 0; i < oldFids.size() && i < newFids.size(); i++)
+      if (oldFids[i] == fid) {
+        fid = newFids[i];
+        break;
+      }
+  std::set<TFrameId> fids(change.m_newFids.begin(), change.m_newFids.end());
+  if (fids.size() != change.m_newFids.size()) return false;
+
+  for (const TXshCell &cell : leader) {
+    if (cell.isEmpty()) {
+      change.m_newCells.push_back(TXshCell());
+      continue;
+    }
+    TFrameId fid = cell.getFrameId();
+    change.m_newCells.push_back(TXshCell(sl, fid));
+    if (fid.isStopFrame() || !fids.insert(fid).second) continue;
+
+    TImageP img;
+    for (const std::pair<TFrameId, TFrameId> &duplicate : duplicates)
+      if (duplicate.second == fid)
+        // the level is not renumbered yet
+        for (size_t i = 0; i < change.m_newFids.size(); i++)
+          if (change.m_newFids[i] == duplicate.first) {
+            TImageP src = sl->getFrame(change.m_oldFids[i], false);
+            if (src) img = src->cloneImage();
+          }
+    if (!img) img = sl->createEmptyFrame();
+    change.m_created.push_back(std::make_pair(fid, img));
+  }
+  return true;
+}
+
+}  // namespace
+
+//=============================================================================
+// AnimationFolderSync
+//-----------------------------------------------------------------------------
+
+AnimationFolderSync::AnimationFolderSync()
+    : m_xsheet(0), m_pending(false), m_running(false) {
+  TApp *app = TApp::instance();
+  connect(TUndoManager::manager(), SIGNAL(historyChanged()), this,
+          SLOT(onHistoryChanged()));
+  connect(app->getCurrentXsheet(), SIGNAL(xsheetSwitched()), this,
+          SLOT(onXsheetSwitched()));
+  connect(app->getCurrentScene(), SIGNAL(sceneSwitched()), this,
+          SLOT(onXsheetSwitched()));
+}
+
+//-----------------------------------------------------------------------------
+
+AnimationFolderSync *AnimationFolderSync::instance() {
+  static AnimationFolderSync *theInstance = new AnimationFolderSync;
+  return theInstance;
+}
+
+//-----------------------------------------------------------------------------
+
+void AnimationFolderSync::onXsheetSwitched() {
+  m_duplicates.clear();
+  takeSnapshot();
+}
+
+//-----------------------------------------------------------------------------
+
+// Some commands add their undo before doing what they have to: wait for the
+// whole operation to be over
+void AnimationFolderSync::onHistoryChanged() {
+  if (m_pending || m_running) return;
+  m_pending = true;
+  QTimer::singleShot(0, this, SLOT(onTimeout()));
+}
+
+//-----------------------------------------------------------------------------
+
+void AnimationFolderSync::onTimeout() {
+  m_pending             = false;
+  TUndoManager *manager = TUndoManager::manager();
+  if (manager->isInBlock()) return;  // its end will call again
+
+  m_running = true;
+  // The history going back and forth already brings every layer with it
+  if (manager->atEnd() && !manager->atBeginning() &&
+      m_xsheet == TApp::instance()->getCurrentXsheet()->getXsheet())
+    sync();
+  m_duplicates.clear();
+  takeSnapshot();
+  m_running = false;
+}
+
+//-----------------------------------------------------------------------------
+
+void AnimationFolderSync::takeSnapshot() {
+  m_layers.clear();
+  m_xsheet = TApp::instance()->getCurrentXsheet()->getXsheet();
+  if (!m_xsheet) return;
+  for (int c = 0; c < m_xsheet->getColumnCount(); c++) {
+    TXshColumn *folder = m_xsheet->getColumn(c);
+    if (!folder || !folder->isAnimationFolder()) continue;
+    for (int i : getLayers(m_xsheet, c)) {
+      TXshColumn *column = m_xsheet->getColumn(i);
+      if (column->isLooseInFolder()) continue;
+      Layer &layer  = m_layers[column];
+      layer.m_cells = getCells(column);
+      if (TXshSimpleLevel *sl = getLevel(layer.m_cells))
+        sl->getFids(layer.m_levelFids);
+    }
+  }
+}
+
+//-----------------------------------------------------------------------------
+
+void AnimationFolderSync::sync() {
+  TXsheet *xsh  = m_xsheet;
+  int currentCol = TApp::instance()->getCurrentColumn()->getColumnIndex();
+  std::vector<LayerChange> changes;
+
+  for (int c = 0; c < xsh->getColumnCount(); c++) {
+    TXshColumn *folder = xsh->getColumn(c);
+    if (!folder || !folder->isAnimationFolder()) continue;
+
+    // The layers following the folder, and the one that was changed
+    std::vector<int> layers;
+    int leader = -1;
+    for (int i : getLayers(xsh, c)) {
+      TXshColumn *column = xsh->getColumn(i);
+      auto it            = m_layers.find(column);
+      if (column->isLooseInFolder() || it == m_layers.end()) continue;
+      layers.push_back(i);
+      if ((leader < 0 || i == currentCol) &&
+          !sameTiming(getCells(column), it->second.m_cells))
+        leader = i;
+    }
+    if (leader < 0) continue;
+
+    const Layer &before             = m_layers[xsh->getColumn(leader)];
+    const std::vector<TXshCell> now = getCells(xsh->getColumn(leader));
+    TXshSimpleLevel *oldLevel       = getLevel(before.m_cells);
+    TXshSimpleLevel *level          = getLevel(now);
+    // Other levels came in: the numbers no longer mean the same drawings
+    if (!oldLevel || (!now.empty() && level != oldLevel)) continue;
+
+    // The drawings of the leader may have new numbers
+    std::vector<TFrameId> oldFids, newFids, levelFids;
+    oldLevel->getFids(levelFids);
+    if (TTool::m_isLevelRenumbererd && TTool::m_oldFids == before.m_levelFids &&
+        TTool::m_newFids.size() == TTool::m_oldFids.size()) {
+      oldFids = TTool::m_oldFids;
+      newFids = TTool::m_newFids;
+    } else {
+      bool lost = false;
+      for (const TFrameId &fid : before.m_levelFids)
+        if (std::find(levelFids.begin(), levelFids.end(), fid) ==
+            levelFids.end())
+          lost = true;
+      // Renumbered in some other way: nobody can tell which one is which
+      if (lost) continue;
+    }
+
+    for (int i : layers) {
+      TXshColumn *column = xsh->getColumn(i);
+      if (i == leader ||
+          !sameTiming(m_layers[column].m_cells, before.m_cells) ||
+          sameTiming(getCells(column), now))
+        continue;
+      TXshSimpleLevel *sl = getLevel(getCells(column));
+      if (!sl || sl == oldLevel) continue;
+      LayerChange change;
+      if (makeFollow(xsh, i, now, oldFids, newFids, m_duplicates, change))
+        changes.push_back(change);
+    }
+  }
+
+  if (changes.empty()) return;
+
+  TUndoManager *manager = TUndoManager::manager();
+  TUndo *last           = manager->getUndoItem(manager->getHistoryCount());
+  FollowTimingUndo *undo =
+      new FollowTimingUndo(changes, last ? last->getHistoryString() : "");
+  undo->redo();
+  if (!manager->mergeIntoLast(undo)) delete undo;
+}
+
+//=============================================================================
+// Commands
+//-----------------------------------------------------------------------------
+
+namespace {
+
+enum LayerKind { Sketch, Line, Paint };
+
+struct NewLayer {
+  TXshColumnP m_column;
+  TXshSimpleLevelP m_level;  // 0 for the folder
+  QString m_name;
+};
+
+//-----------------------------------------------------------------------------
+
+class InsertLayersUndo final : public TUndo {
+  int m_col, m_oldCol, m_newCol;
+  std::vector<NewLayer> m_layers;  // from bottom to top
+  QString m_name;
+
+public:
+  InsertLayersUndo(int col, int oldCol, int newCol,
+                   const std::vector<NewLayer> &layers, const QString &name)
+      : m_col(col)
+      , m_oldCol(oldCol)
+      , m_newCol(newCol)
+      , m_layers(layers)
+      , m_name(name) {}
+
+  void redo() const override {
+    TApp *app           = TApp::instance();
+    TXsheet *xsh        = app->getCurrentXsheet()->getXsheet();
+    TLevelSet *levelSet = app->getCurrentScene()->getScene()->getLevelSet();
+    for (size_t i = 0; i < m_layers.size(); i++) {
+      const NewLayer &layer = m_layers[i];
+      int col               = m_col + (int)i;
+      if (layer.m_level && !levelSet->hasLevel(layer.m_level->getName()))
+        levelSet->insertLevel(layer.m_level.getPointer());
+      // inserting takes the folders of the previous column
+      QStack<int> folders = layer.m_column->getFolderIdStack();
+      xsh->insertColumn(col, layer.m_column.getPointer());
+      layer.m_column->setFolderIdStack(folders);
+      xsh->getStageObject(TStageObjectId::ColumnId(col))
+          ->setName(layer.m_name.toStdString());
+    }
+    xsh->updateFrameCount();
+    app->getCurrentColumn()->setColumnIndex(m_newCol);
+    app->getCurrentScene()->notifyCastChange();
+    notifyChange();
+  }
+
+  void undo() const override {
+    TApp *app           = TApp::instance();
+    TXsheet *xsh        = app->getCurrentXsheet()->getXsheet();
+    TLevelSet *levelSet = app->getCurrentScene()->getScene()->getLevelSet();
+    for (int i = (int)m_layers.size() - 1; i >= 0; i--) {
+      xsh->removeColumn(m_col + i);
+      if (m_layers[i].m_level)
+        levelSet->removeLevel(m_layers[i].m_level.getPointer());
+    }
+    xsh->updateFrameCount();
+    app->getCurrentColumn()->setColumnIndex(m_oldCol);
+    app->getCurrentScene()->notifyCastChange();
+    notifyChange();
+  }
+
+  int getSize() const override {
+    return sizeof(*this) + (int)m_layers.size() * 1000;
+  }
+  QString getHistoryString() override { return m_name; }
+  int getHistoryType() override { return HistoryType::Xsheet; }
+};
+
+//-----------------------------------------------------------------------------
+
+QString kindName(LayerKind kind) {
+  return kind == Sketch ? QObject::tr("Esboço")
+                        : kind == Line ? QObject::tr("Linha")
+                                       : QObject::tr("Cor");
+}
+
+//-----------------------------------------------------------------------------
+
+// A layer with a blank drawing for each drawing of the given timing
+NewLayer createLayer(LayerKind kind, const QString &name, int folderId,
+                     const std::vector<std::pair<int, TFrameId>> &timing,
+                     const QStack<int> &folders) {
+  static const wchar_t *fileNames[] = {L"esboco", L"linha", L"cor"};
+
+  TApp *app         = TApp::instance();
+  ToonzScene *scene = app->getCurrentScene()->getScene();
+  int type          = kind == Line ? PLI_XSHLEVEL : TZP_XSHLEVEL;
+  // file names without accents, to travel between computers
+  std::wstring levelName =
+      L"pasta" + std::to_wstring(folderId) + L"_" + fileNames[kind];
+  TXshLevel *xl       = scene->createNewLevel(type, levelName);
+  TXshSimpleLevel *sl = xl->getSimpleLevel();
+  TPalette *palette   = app->getPaletteController()->getDefaultPalette(type);
+  if (palette) sl->setPalette(palette->clone());
+
+  TXshLevelColumn *column = new TXshLevelColumn;
+  column->setXsheet(app->getCurrentXsheet()->getXsheet());
+  for (const std::pair<int, TFrameId> &cell : timing) {
+    if (!cell.second.isStopFrame() && !sl->isFid(cell.second))
+      sl->setFrame(cell.second, sl->createEmptyFrame());
+    column->setCell(cell.first, TXshCell(sl, cell.second));
+  }
+  column->setFolderIdStack(folders);
+  // The sketch guides the drawing, but is not in the final video
+  if (kind == Sketch) column->setPreviewVisible(false);
+
+  NewLayer layer;
+  layer.m_column = column;
+  layer.m_level  = sl;
+  layer.m_name   = name;
+  return layer;
+}
+
+//-----------------------------------------------------------------------------
+
+void insertLayers(int col, int newCol, const std::vector<NewLayer> &layers,
+                  const QString &name) {
+  int oldCol = TApp::instance()->getCurrentColumn()->getColumnIndex();
+  InsertLayersUndo *undo =
+      new InsertLayersUndo(col, oldCol, newCol, layers, name);
+  undo->redo();
+  TUndoManager::manager()->add(undo);
+}
+
+//-----------------------------------------------------------------------------
+
+QString uniqueName(TXsheet *xsh, const std::vector<int> &cols,
+                   const QString &name, bool alwaysNumber) {
+  std::set<QString> names;
+  for (int c : cols)
+    names.insert(QString::fromStdString(
+        xsh->getStageObject(TStageObjectId::ColumnId(c))->getName()));
+  if (!alwaysNumber && !names.count(name)) return name;
+  for (int i = alwaysNumber ? 1 : 2;; i++) {
+    QString numbered = name + " " + QString::number(i);
+    if (!names.count(numbered)) return numbered;
+  }
+}
+
+//-----------------------------------------------------------------------------
+
+void newAnimationFolder() {
+  TApp *app    = TApp::instance();
+  TXsheet *xsh = app->getCurrentXsheet()->getXsheet();
+  int col      = std::max(0, app->getCurrentColumn()->getColumnIndex());
+  int row      = std::max(0, app->getCurrentFrame()->getFrame());
+
+  // Above the current layer, and out of the folder it may be in
+  col                = std::min(col, xsh->getColumnCount());
+  TXshColumn *column = xsh->getColumn(col);
+  if (column && column->isInFolder()) {
+    while (column && column->isInFolder()) column = xsh->getColumn(++col);
+    col++;  // the folder itself
+  } else if (column && !xsh->isColumnEmpty(col))
+    col++;
+
+  std::vector<int> folders;
+  for (int c = 0; c < xsh->getColumnCount(); c++)
+    if (xsh->isFolderColumn(c)) folders.push_back(c);
+
+  int id = xsh->getNewFolderId();
+  QStack<int> stack;
+  stack.push(id);
+  std::vector<std::pair<int, TFrameId>> timing(1,
+                                               std::make_pair(row, TFrameId(1)));
+
+  std::vector<NewLayer> layers;
+  for (LayerKind kind : {Paint, Line, Sketch})
+    layers.push_back(createLayer(kind, kindName(kind), id, timing, stack));
+
+  TXshFolderColumn *folderColumn = new TXshFolderColumn;
+  folderColumn->setXsheet(xsh);
+  folderColumn->setFolderColumnFolderId(id);
+  folderColumn->setAnimationFolder(true);
+  NewLayer folder;
+  folder.m_column = folderColumn;
+  folder.m_name = uniqueName(xsh, folders, QObject::tr("Animação"), true);
+  layers.push_back(folder);
+
+  insertLayers(col, col + 1, layers, QObject::tr("Nova pasta de animação"));
+}
+
+//-----------------------------------------------------------------------------
+
+void newFolderLayer(LayerKind kind) {
+  TApp *app     = TApp::instance();
+  TXsheet *xsh  = app->getCurrentXsheet()->getXsheet();
+  int col       = app->getCurrentColumn()->getColumnIndex();
+  int folderCol = getFolder(xsh, col);
+  if (folderCol < 0) {
+    DVGui::warning(QObject::tr(
+        "Escolha antes uma pasta de animação, ou uma camada dentro dela."));
+    return;
+  }
+
+  TXshFolderColumn *folder = xsh->getColumn(folderCol)->getFolderColumn();
+  int id                   = folder->getFolderColumnFolderId();
+  QStack<int> stack        = folder->getFolderIdStack();
+  stack.push(id);
+
+  std::vector<std::pair<int, TFrameId>> timing;
+  int timingCol = getTimingLayer(xsh, folderCol);
+  if (timingCol >= 0) {
+    std::vector<TXshCell> cells = getCells(xsh->getColumn(timingCol));
+    for (int r = 0; r < (int)cells.size(); r++)
+      if (!cells[r].isEmpty())
+        timing.push_back(std::make_pair(r, cells[r].getFrameId()));
+  } else
+    timing.push_back(std::make_pair(
+        std::max(0, app->getCurrentFrame()->getFrame()), TFrameId(1)));
+
+  if (!folder->isExpanded()) xsh->openCloseFolder(folderCol, true);
+
+  std::vector<NewLayer> layers(
+      1, createLayer(kind,
+                     uniqueName(xsh, getLayers(xsh, folderCol), kindName(kind),
+                                false),
+                     id, timing, stack));
+  // Above the current layer, or on the top of the folder
+  int newCol = col == folderCol ? folderCol : col + 1;
+  insertLayers(newCol, newCol, layers, QObject::tr("Nova camada na pasta"));
+}
+
+//-----------------------------------------------------------------------------
+
+void toggleLoose() {
+  TApp *app          = TApp::instance();
+  TXsheet *xsh       = app->getCurrentXsheet()->getXsheet();
+  int col            = app->getCurrentColumn()->getColumnIndex();
+  TXshColumn *column = col >= 0 ? xsh->getColumn(col) : 0;
+  if (!column || !column->getLevelColumn() || !column->getAnimationFolder()) {
+    DVGui::warning(
+        QObject::tr("Escolha antes uma camada de uma pasta de animação."));
+    return;
+  }
+
+  LayerChange change;
+  QString name;
+  if (!AnimationFolder::isLoose(xsh, col)) {
+    change.m_col      = col;
+    change.m_oldCells = change.m_newCells = getCells(column);
+    change.m_oldLoose                     = column->isLooseInFolder();
+    change.m_newLoose                     = true;
+    name = QObject::tr("Soltar camada do tempo da pasta");
+  } else {
+    int folderCol = getFolder(xsh, col), leader = -1;
+    for (int c : getLayers(xsh, folderCol))
+      if (c != col && leader < 0 && !xsh->getColumn(c)->isLooseInFolder() &&
+          getLevel(getCells(xsh->getColumn(c))))
+        leader = c;
+    if (leader < 0 ||
+        !makeFollow(xsh, col, getCells(xsh->getColumn(leader)), {}, {}, {},
+                    change)) {
+      DVGui::warning(
+          QObject::tr("Esta camada não pode seguir o tempo da pasta."));
+      return;
+    }
+    name = QObject::tr("Seguir o tempo da pasta");
+  }
+
+  FollowTimingUndo *undo =
+      new FollowTimingUndo(std::vector<LayerChange>(1, change), name);
+  undo->redo();
+  TUndoManager::manager()->add(undo);
+}
+
+//-----------------------------------------------------------------------------
+
+class NewAnimationFolderCommand final : public MenuItemHandler {
+public:
+  NewAnimationFolderCommand() : MenuItemHandler(MI_NewAnimationFolder) {}
+  void execute() override { newAnimationFolder(); }
+} newAnimationFolderCommand;
+
+class NewFolderLayerCommand final : public MenuItemHandler {
+  LayerKind m_kind;
+
+public:
+  NewFolderLayerCommand(const char *id, LayerKind kind)
+      : MenuItemHandler(id), m_kind(kind) {}
+  void execute() override { newFolderLayer(m_kind); }
+};
+NewFolderLayerCommand newSketchLayerCommand(MI_NewFolderSketchLayer, Sketch);
+NewFolderLayerCommand newLineLayerCommand(MI_NewFolderLineLayer, Line);
+NewFolderLayerCommand newPaintLayerCommand(MI_NewFolderPaintLayer, Paint);
+
+class ToggleLooseLayerCommand final : public MenuItemHandler {
+public:
+  ToggleLooseLayerCommand() : MenuItemHandler(MI_ToggleLooseLayer) {}
+  void execute() override { toggleLoose(); }
+} toggleLooseLayerCommand;
+
+}  // namespace

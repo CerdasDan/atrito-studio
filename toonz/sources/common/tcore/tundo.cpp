@@ -311,6 +311,31 @@ void TUndoManager::add(TUndo *undo) {
 
 //-----------------------------------------------------------------------------
 
+bool TUndoManager::isInBlock() const { return !m_imp->m_blockStack.empty(); }
+
+//-----------------------------------------------------------------------------
+
+bool TUndoManager::mergeIntoLast(TUndo *undo) {
+  UndoList &lst = m_imp->m_undoList;
+  if (isInBlock() || lst.empty() || m_imp->m_current != lst.end()) return false;
+
+  TUndoBlock *block = dynamic_cast<TUndoBlock *>(lst.back());
+  if (!block) {
+    block = new TUndoBlock;
+    block->add(lst.back());
+    lst.back() = block;
+  }
+  block->add(undo);
+  block->setLast();
+  block->m_isLastInBlock = block->m_isLastInRedoBlock = true;
+  m_imp->m_current                                    = lst.end();
+
+  Q_EMIT historyChanged();
+  return true;
+}
+
+//-----------------------------------------------------------------------------
+
 void TUndoManager::reset() {
   assert(m_imp->m_blockStack.empty());
   m_imp->m_blockStack.clear();
