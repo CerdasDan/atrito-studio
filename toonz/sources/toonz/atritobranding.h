@@ -3,6 +3,10 @@
 #ifndef ATRITOBRANDING_INCLUDED
 #define ATRITOBRANDING_INCLUDED
 
+#include <QFont>
+#include <QFontDatabase>
+#include <QIcon>
+#include <QPixmap>
 #include <QString>
 #include <QTranslator>
 
@@ -17,6 +21,26 @@ namespace Atrito {
 inline QString appName() { return QStringLiteral("Atrito Studio"); }
 inline QString appVersion() { return QStringLiteral("0.1"); }
 inline QString fullName() { return appName() + " " + appVersion(); }
+
+// Boldonse for titles, Aleo for running text
+inline void loadFonts() {
+  QFontDatabase::addApplicationFont(":Resources/atrito/Boldonse-Regular.ttf");
+  QFontDatabase::addApplicationFont(":Resources/atrito/Aleo-Regular.ttf");
+}
+inline QFont font(const QString &family, int pixelSize) {
+  QFont f(family);
+  f.setPixelSize(pixelSize);
+  return f;
+}
+inline QFont titleFont(int pixelSize) { return font("Boldonse", pixelSize); }
+inline QFont textFont(int pixelSize) { return font("Aleo", pixelSize); }
+
+// The logo is only ever black or white. lightTheme: the theme uses dark icons
+inline QPixmap logo(const QSize &size, bool lightTheme) {
+  return QIcon(lightTheme ? ":Resources/atrito/logo_principal.svg"
+                          : ":Resources/atrito/logo_principal_negativo.svg")
+      .pixmap(size);
+}
 
 // Runs on top of the regular translators and swaps the product name in the
 // final text, so that every existing translation keeps working.

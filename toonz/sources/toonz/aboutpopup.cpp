@@ -26,7 +26,7 @@ void AboutClickableLabel::mousePressEvent(QMouseEvent* event) {
 AboutPopup::AboutPopup(QWidget* parent)
     : DVGui::Dialog(parent, true, true, "About Atrito Studio") {
   setFixedWidth(360);
-  setFixedHeight(400);
+  setFixedHeight(450);
 
   setWindowTitle(tr("About Tahoma2D").replace("Tahoma2D", Atrito::appName()));
   setTopMargin(0);
@@ -38,13 +38,20 @@ AboutPopup::AboutPopup(QWidget* parent)
 
   QLabel* logo = new QLabel(this);
 
-  logo->setPixmap(QPixmap::fromImage(QImage(":Resources/atrito_about.png")));
+  logo->setPixmap(Atrito::logo(
+      QSize(149, 80), Preferences::instance()->getIconTheme()));
   mainLayout->addWidget(logo);
 
-  QString name = Atrito::fullName() + "\nBased on " +
+  QLabel* title = new QLabel(Atrito::fullName(), this);
+  title->setFont(Atrito::titleFont(13));
+  mainLayout->addWidget(title);
+
+  QString name = "Based on " +
                  QString::fromStdString(TEnv::getApplicationFullName());
   name += "\nBuilt: " __DATE__;
-  mainLayout->addWidget(new QLabel(name));
+  QLabel* baseLabel = new QLabel(name, this);
+  baseLabel->setFont(Atrito::textFont(13));
+  mainLayout->addWidget(baseLabel);
 
   QLabel* blankLabel = new QLabel(this);
   blankLabel->setText(tr(" "));

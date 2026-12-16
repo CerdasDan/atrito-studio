@@ -1,6 +1,7 @@
 
 
 #include "startuppopup.h"
+#include "atritobranding.h"
 
 // Tnz6 includes
 #include "mainwindow.h"
@@ -183,7 +184,8 @@ StartupPopup::StartupPopup()
   m_removePresetBtn->setStyleSheet(
       "QPushButton { padding-left: 4px; padding-right: 4px;}");
   QLabel *label        = new QLabel();
-  QPixmap splashPixmap = QIcon(":Resources/atrito_startup.svg").pixmap(QSize(200, 24));
+  QPixmap splashPixmap = Atrito::logo(
+      QSize(112, 60), Preferences::instance()->getIconTheme());
   label->setPixmap(splashPixmap);
 
   m_projectBox->setObjectName("SolidLineFrame");

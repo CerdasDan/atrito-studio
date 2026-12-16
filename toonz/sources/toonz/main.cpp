@@ -465,8 +465,9 @@ int main(int argc, char *argv[]) {
                                          dontShowIcon);
 
   // splash screen
+  Atrito::loadFonts();
   QPixmap splashPixmap =
-      QIcon(":Resources/atrito_splash.svg").pixmap(QSize(344, 344));
+      QIcon(":Resources/atrito/abertura.svg").pixmap(QSize(344, 344));
 
 #ifdef _WIN32
   QFont font("Segoe UI", -1);
@@ -486,6 +487,7 @@ int main(int argc, char *argv[]) {
   bool isRunScript = (loadFilePath.getType() == "toonzscript");
 
   QSplashScreen splash(splashPixmap);
+  splash.setFont(Atrito::textFont(12));
   QPainterPath path;
   path.addRoundedRect(splash.rect(), 7, 7);
   QRegion mask = QRegion(path.toFillPolygon().toPolygon());

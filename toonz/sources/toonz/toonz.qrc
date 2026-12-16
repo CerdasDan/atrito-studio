@@ -732,9 +732,11 @@
 		<file>Resources/selection_add.png</file>
 		<file>Resources/selection_convert.png</file>
 		<file>Resources/shear.png</file>
-		<file>Resources/atrito_splash.svg</file>
-		<file>Resources/atrito_about.png</file>
-		<file>Resources/atrito_startup.svg</file>
+		<file>Resources/atrito/abertura.svg</file>
+		<file>Resources/atrito/logo_principal.svg</file>
+		<file>Resources/atrito/logo_principal_negativo.svg</file>
+		<file>Resources/atrito/Boldonse-Regular.ttf</file>
+		<file>Resources/atrito/Aleo-Regular.ttf</file>
 		<file>Resources/tahoma2d_splash.svg</file>
 		<file>Resources/tahoma2d_about.png</file>
 		<file>Resources/tahoma2d_startup.svg</file>
