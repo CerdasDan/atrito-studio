@@ -243,7 +243,7 @@ signals:
   void doubleClick(QMouseEvent *me);
 
 public slots:
-  void showTitleBar(bool on) { setVisible(on); }
+  void showTitleBar(bool on);
 };
 
 //-----------------------------------------------------------------------------

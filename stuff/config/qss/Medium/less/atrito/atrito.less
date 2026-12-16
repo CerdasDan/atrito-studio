@@ -221,6 +221,27 @@ TPanelTitleBar {
   }
 }
 
+#toolGrid {
+  background-color: @paper;
+}
+
+#toolGrid QToolButton#toolGridButton {
+  background-color: @paper;
+  border: 2 solid @ink;
+  border-radius: 0;
+  margin: 0;
+  padding: 0;
+  &:hover {
+    background-color: @hover;
+  }
+  &:checked {
+    background-color: @ink;
+  }
+  &:disabled {
+    border-color: @off;
+  }
+}
+
 QTextEdit,
 QPlainTextEdit,
 QTextBrowser {

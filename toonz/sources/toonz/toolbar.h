@@ -26,6 +26,11 @@ class Toolbar final : public QToolBar, public SaveLoadQSettings {
   bool m_isVertical = true;
   QToolButton *m_moreButton;
 
+  // Atrito Studio: tools in two columns, used by the 1 bit themes
+  QWidget *m_grid       = nullptr;
+  QAction *m_gridAction = nullptr;
+  QList<QAction *> m_gridTools;
+
   struct {
     const char *toolName;
     bool isSeparator;
@@ -64,6 +69,8 @@ public:
 
 protected:
   bool addAction(QAction *act);
+  bool hasTwoColumns() const;
+  void fillGrid(const QList<QAction *> &tools);
 
   void showEvent(QShowEvent *e) override;
   void hideEvent(QHideEvent *e) override;

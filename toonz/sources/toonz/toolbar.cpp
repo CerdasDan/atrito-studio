@@ -8,6 +8,7 @@
 #include "tools/tool.h"
 #include "tools/toolcommandids.h"
 #include "toonzqt/menubarcommand.h"
+#include "toonzqt/gutil.h"
 #include "menubarcommandids.h"
 
 #include "toonz/txshleveltypes.h"
@@ -27,6 +28,7 @@
 #include <QAction>
 #include <QToolButton>
 #include <QVBoxLayout>
+#include <QGridLayout>
 #include <QObject>
 #include <QContextMenuEvent>
 #include <QStyle>
@@ -48,7 +50,7 @@ Toolbar::Toolbar(QWidget *parent, bool isViewerToolbar)
   if (m_isViewerToolbar) m_isVertical = false;
 
   m_panel      = dynamic_cast<TPanel *>(parent);
-  if (m_panel) m_panel->resize(44, 780);
+  if (m_panel) m_panel->resize(hasTwoColumns() ? 90 : 44, 780);
 
   setMovable(false);
   setIconSize(QSize(20, 20));
@@ -146,6 +148,9 @@ void Toolbar::updateToolbar() {
 
   int levelBasedDisplay = Preferences::instance()->getLevelBasedToolsDisplay();
 
+  const bool twoColumns = hasTwoColumns();
+  QList<QAction *> gridTools;
+
   bool actionEnabled     = false;
   ToolHandle *toolHandle = TApp::instance()->getCurrentTool();
 
@@ -161,6 +166,7 @@ void Toolbar::updateToolbar() {
       enable = true;
 
     if (!m_isExpanded && m_buttonLayout[idx].collapsible) continue;
+    if (twoColumns && m_buttonLayout[idx].isSeparator) continue;
 
     if (!m_buttonLayout[idx].action) {
       if (m_buttonLayout[idx].isSeparator)
@@ -175,10 +181,19 @@ void Toolbar::updateToolbar() {
     else if (!enable)
       continue;
 
+    if (twoColumns) {
+      if (m_buttonLayout[idx].action)
+        gridTools.append(m_buttonLayout[idx].action);
+      continue;
+    }
+
     actionEnabled = addAction(m_buttonLayout[idx].action) || actionEnabled;
 
     if (m_buttonLayout[idx].isSeparator) actionEnabled = false;
   }
+
+  if (twoColumns) fillGrid(gridTools);
+  if (m_gridAction) m_gridAction->setVisible(twoColumns);
 
   addAction(m_expandAction);
 
@@ -206,6 +221,52 @@ void Toolbar::setIsExpanded(bool expand) {
 //-----------------------------------------------------------------------------
 
 Toolbar::~Toolbar() {}
+
+//-----------------------------------------------------------------------------
+
+bool Toolbar::hasTwoColumns() const {
+  return m_isVertical && !m_isViewerToolbar && isOneBitTheme();
+}
+
+//-----------------------------------------------------------------------------
+
+void Toolbar::fillGrid(const QList<QAction *> &tools) {
+  // The toolbar is updated at every frame change: rebuild only when needed
+  if (m_grid && tools == m_gridTools) return;
+  m_gridTools = tools;
+
+  if (!m_grid) {
+    m_grid = new QWidget(this);
+    m_grid->setObjectName("toolGrid");
+    QGridLayout *layout = new QGridLayout(m_grid);
+    layout->setContentsMargins(2, 6, 2, 6);
+    layout->setSpacing(4);
+    layout->setAlignment(Qt::AlignHCenter | Qt::AlignTop);
+    m_gridAction = insertWidget(m_expandAction, m_grid);
+  }
+
+  QGridLayout *layout = static_cast<QGridLayout *>(m_grid->layout());
+  while (QLayoutItem *item = layout->takeAt(0)) {
+    if (QWidget *button = item->widget()) {
+      button->hide();
+      button->deleteLater();
+    }
+    delete item;
+  }
+
+  for (int i = 0; i < tools.size(); i++) {
+    QToolButton *button = new QToolButton(m_grid);
+    button->setObjectName("toolGridButton");
+    button->setDefaultAction(tools[i]);
+    button->setToolButtonStyle(Qt::ToolButtonIconOnly);
+    button->setIconSize(QSize(20, 20));
+    button->setFixedSize(34, 34);
+    button->setFocusPolicy(Qt::NoFocus);
+    layout->addWidget(button, i / 2, i % 2);
+    button->show();
+  }
+  m_grid->updateGeometry();
+}
 
 //-----------------------------------------------------------------------------
 
@@ -293,21 +354,24 @@ void Toolbar::updateOrientation(bool isVertical) {
 
   m_isVertical = isVertical;
 
+  const int barWidth   = hasTwoColumns() ? 80 : 34;
+  const int panelWidth = barWidth + 10;
+
   if (!m_isViewerToolbar) {
     // Current dimensions
     int x = wasVertical ? m_panel->height() : m_panel->width();
 
     m_panel->setOrientation(m_isVertical);
-    m_panel->setFixedWidth(m_isVertical ? 44 : QWIDGETSIZE_MAX);
+    m_panel->setFixedWidth(m_isVertical ? panelWidth : QWIDGETSIZE_MAX);
     m_panel->setFixedHeight(m_isVertical ? QWIDGETSIZE_MAX : 44);
     m_panel->setMinimumHeight(44);
     if (m_isVertical)
-      m_panel->resize(44, x);
+      m_panel->resize(panelWidth, x);
     else
       m_panel->resize(x, 44);
   }
 
-  setFixedWidth(m_isVertical ? 34 : QWIDGETSIZE_MAX);
+  setFixedWidth(m_isVertical ? barWidth : QWIDGETSIZE_MAX);
   setFixedHeight(m_isVertical ? QWIDGETSIZE_MAX : 34);
   setMinimumHeight(34);
   setOrientation(m_isVertical ? Qt::Vertical : Qt::Horizontal);

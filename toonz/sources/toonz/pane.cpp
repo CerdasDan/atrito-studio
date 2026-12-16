@@ -724,15 +724,17 @@ void TPanelTitleBar::paintEvent(QPaintEvent *) {
     const QFont oldFont = painter.font();
     painter.setFont(Atrito::titleFont(11));
     const QString titleText = painter.fontMetrics().elidedText(
-        dw->windowTitle(), Qt::ElideRight, rect.width() - 60);
+        dw->windowTitle(), Qt::ElideRight, right - 24);
     const int textWidth = painter.fontMetrics().horizontalAdvance(titleText);
     // Stay in the middle, unless the buttons on the right need the room
     const int x = std::max(
         8, std::min((rect.width() - textWidth) / 2, right - textWidth - 8));
     const QRect textRect(x - 8, 0, textWidth + 16, rect.height() - 2);
-    painter.fillRect(textRect, paper);
-    painter.setPen(isPanelActive ? m_activeTitleColor : m_titleColor);
-    painter.drawText(textRect, Qt::AlignCenter, titleText);
+    if (!titleText.isEmpty()) {
+      painter.fillRect(textRect, paper);
+      painter.setPen(isPanelActive ? m_activeTitleColor : m_titleColor);
+      painter.drawText(textRect, Qt::AlignCenter, titleText);
+    }
     painter.setFont(oldFont);
   } else if (dw->getOrientation() == TDockWidget::vertical) {
     QString titleText = painter.fontMetrics().elidedText(
@@ -751,6 +753,17 @@ void TPanelTitleBar::paintEvent(QPaintEvent *) {
     else
       painter.drawPixmap(closeButtonPos, m_closeButtonPixmap);
   }
+}
+
+//-----------------------------------------------------------------------------
+
+void TPanelTitleBar::showTitleBar(bool on) {
+  // Atrito Studio: in the 1 bit themes the striped bar is part of every panel.
+  // Locked rooms still cannot be moved, the docking system checks it by itself
+  TDockWidget *dw = qobject_cast<TDockWidget *>(parentWidget());
+  if (isOneBitTheme() && dw && dw->getOrientation() == TDockWidget::vertical)
+    on = true;
+  setVisible(on);
 }
 
 //-----------------------------------------------------------------------------

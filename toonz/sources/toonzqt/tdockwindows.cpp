@@ -1,6 +1,8 @@
 
 
 #include "tdockwindows.h"
+#include "toonzqt/gutil.h"
+#include "toonz/preferences.h"
 #include <QBoxLayout>
 #include <QVBoxLayout>
 
@@ -44,7 +46,8 @@ TMainWindow::TMainWindow(QWidget *parent, Qt::WindowFlags flags)
   // Allocate the dock layout
   m_layout = new DockLayout;
   m_layout->setContentsMargins(0, 0, 0, 0);
-  m_layout->setSpacing(4);
+  // Atrito Studio: the 1 bit themes keep the panels apart from each other
+  m_layout->setSpacing(isOneBitTheme() ? 8 : 4);
   m_layout->setDecoAllocator(new TDockDecoAllocator);
   vlayout->addLayout(m_layout);
   vlayout->setAlignment(m_layout, Qt::AlignTop);
@@ -424,6 +427,22 @@ void TDockPlaceholder::hideEvent(QHideEvent *he) {
 
 void TDockSeparator::paintEvent(QPaintEvent *pe) {
   QPainter p(this);
+
+  if (isOneBitTheme()) {
+    p.fillRect(rect(), Qt::black);
+    // On the dark theme, outline the panels on both sides
+    if (!Preferences::instance()->getIconTheme()) {
+      if (width() > height()) {
+        p.fillRect(0, 0, width(), 2, Qt::white);
+        p.fillRect(0, height() - 2, width(), 2, Qt::white);
+      } else {
+        p.fillRect(0, 0, 2, height(), Qt::white);
+        p.fillRect(width() - 2, 0, 2, height(), Qt::white);
+      }
+    }
+    return;
+  }
+
   QStyleOption opt(0);
   opt.state = (getOrientation() == Region::horizontal)
                   ? QStyle::State_None
