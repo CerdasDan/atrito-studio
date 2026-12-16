@@ -1,0 +1,264 @@
+// -----------------------------------------------------------------------------
+// Atrito Studio: base comum dos temas AtritoClaro e AtritoNegativo
+// -----------------------------------------------------------------------------
+// Cada tema define @paper (papel), @ink (tinta), @hover e @off.
+// O amarelo da marca só aparece sobre preto, na linha do tempo.
+
+@yellow: #EDFF00;
+
+// Base
+@bg: @paper;
+@accent: @ink;
+@text-color: @ink;
+@text-color-disabled: @off;
+@hl-bg-color: @ink;
+@hl-text-color: @paper;
+@hl-bg-color-disabled: @off;
+@hl-bg-color-secondary: @ink;
+@hl-text-color-secondary: @paper;
+@dialogButtonFrame-bg-color: @paper;
+@tooltip-bg-color: @paper;
+@tooltip-border-color: @ink;
+@tooltip-text-color: @ink;
+@label-title: @ink;
+
+// Abas
+@tabbar-bg-color: @paper;
+@tab-bg-color: @paper;
+@tab-text-color: @ink;
+@tab-border-color: @ink;
+@tab-bg-color-hover: @hover;
+@tab-text-color-hover: @ink;
+@tab-bg-color-selected: @ink;
+@tab-text-color-selected: @paper;
+
+// Menus
+@menu-bg-color: @paper;
+@menu-border-color: @ink;
+@menu-separator-color: @ink;
+@menu-checkbox-text-color-selected: @ink;
+@menu-icon-checked-bg-color: @ink;
+@menu-icon-checked-border-color: @ink;
+
+// Barras de rolagem
+@scrollbar-bg-color: @paper;
+@scrollbar-handle-border-size: 2;
+@scrollbar-handle-radius: 0;
+@scrollbar-handle-margin: 1;
+@scrollbar-handle-bg-color: @paper;
+@scrollbar-handle-border-color: @ink;
+@scrollbar-handle-bg-color-hover: @hover;
+@scrollbar-handle-border-color-hover: @ink;
+@scrollbar-handle-bg-color-pressed: @ink;
+@scrollbar-handle-border-color-pressed: @ink;
+
+// Paleta
+@palette-SelectedBorderColor: @ink;
+@palette-SelectedCellColor: @hover;
+@palette-CurrentCellColor: @hover;
+
+// Botões
+@button-bg-color: @paper;
+@button-border-color: @ink;
+@button-text-color: @ink;
+@button-bg-color-hover: @hover;
+@button-border-color-hover: @ink;
+@button-text-color-hover: @ink;
+@button-bg-color-pressed: @ink;
+@button-border-color-pressed: @ink;
+@button-text-color-pressed: @paper;
+@button-bg-color-checked: @ink;
+@button-border-color-checked: @ink;
+@button-text-color-checked: @paper;
+@button-bg-color-checked-hover: @ink;
+@button-border-color-checked-hover: @ink;
+@button-bg-color-checked-hover-pressed: @ink;
+@button-bg-color-focus: @paper;
+@button-border-color-focus: @ink;
+@button-text-color-focus: @ink;
+@button-bg-color-focus-hover: @hover;
+@button-bg-color-disabled: @paper;
+@button-border-color-disabled: @off;
+@button-dialog-border-color: @ink;
+@toolbutton-bg-color-hover: @hover;
+@toolbutton-border-color-hover: @hover;
+@toolbutton-text-color-hover: @ink;
+@toolbutton-bg-color-checked: @ink;
+@toolbutton-border-color-checked: @ink;
+@toolbutton-text-color-checked: @paper;
+@toolbutton-bg-color-checked-hover: @ink;
+@toolbutton-border-color-checked-hover: @ink;
+@toolbutton-bg-color-disabled: @off;
+
+// Campos
+@combobox-dropdown-border-radius: 0;
+@input-bg-color: @paper;
+@input-border-color: @ink;
+@input-border-radius: 0;
+@input-text-color: @ink;
+@input-bg-color-disabled: @paper;
+@input-border-color-disabled: @off;
+@checkbox-border-radius: 0;
+@checkbox-border-color: @ink;
+@checkbox-border-color-hover: @ink;
+@checkbox-text-color-hover: @ink;
+@checkbox-bg-color-checked: @paper;
+@checkbox-border-color-checked: @ink;
+@checkbox-border-color-disabled: @off;
+@checkbox-bg-color-checked-disabled: @paper;
+@slider-handle-bg-color: @paper;
+@slider-handle-border-color: @ink;
+@slider-groove-color: @ink;
+@customPanel-Scroller-border-color: @ink;
+@customPanel-Scroller-bg-color: @paper;
+
+// Títulos dos painéis
+@title-bg-color: @paper;
+@title-text-color: @ink;
+@title-text-color-active: @ink;
+@title-border-width: 2px;
+@title-button-rollover-color: @hover;
+@title-button-pressed-color: @ink;
+
+// Arquivos e listas
+@tree-bg-color: @paper;
+@tree-bg-color-alt: @paper;
+@prefs-tree-bg-color: @paper;
+@browser-itemview-col-color: @paper;
+@browser-itemview-bg-color: @paper;
+@browser-itemview-bg-color-alt: @paper;
+
+// Visor: cinza neutro em volta do desenho
+@viewer-gray: #858585;
+@viewer-ruler-scale-color: @ink;
+@viewer-ruler-border-color: @ink;
+@viewer-ruler-ToolOptionValues-color: @ink;
+@viewer-ruler-handle-color: @ink;
+@flipslider-base-color: @paper;
+@progressbar-bg-color: @paper;
+@progressbar-chunk-bg-color: @ink;
+
+// Linha do tempo: sempre em negativo, nos dois temas
+@xsheet-text-color: #ffffff;
+@xsheet-selected-text-color: #000000;
+@xsheet-currentFrame-text-color: @yellow;
+@xsheet-PreviewFrameText-color: @yellow;
+@xsheet-notes-text-color: #000000;
+@xsheet-bg-color: #000000;
+@xsheet-empty-bg-color: #000000;
+@xsheet-LightLine-color: #2e2e2e;
+@xsheet-MarkerLine-color: #6e6e6e;
+@xsheet-SecMarkerLine-color: #ffffff;
+@xsheet-VerticalLine-color: #4a4a4a;
+@xsheet-VerticalLineHead-color: #ffffff;
+@xsheet-CurrentRowBG-color: fade(@yellow, 38);
+@xsheet-OnionSkinAreaBG-color: #000000;
+@xsheet-EmptyColumnHead-color: #000000;
+@xsheet-SelectedColumnHead-color: #5a5a5a;
+@xsheet-PlayRange-Color: #000000;
+@xsheet-LightBG-color: #ffffff;
+@xsheet-DarkBG-color: #cccccc;
+@xsheet-DarkLine-color: #6e6e6e;
+@xsheet-ColumnIconLine-color: #6e6e6e;
+@xsheet-CellArea-bg-color-focus: #000000;
+@xsheet-CellFocus-color: #ffffff;
+@xsheet-FoldedColumnBG-color: #2e2e2e;
+@xsheet-FoldedColumnLine-color: #6e6e6e;
+@columnBorderDesaturation: 0;
+@columnBorderDarkness: 25;
+@cellHighlightLightness: 0;
+@cellHighlightDesaturation: 0;
+@cellHighlightTintColor: @yellow;
+@cellHighlightTintAmount: 0;
+@xsheet-EmptyCell-color: #000000;
+@xsheet-NotEmptyColumn-color: #000000;
+@xsheet-SelectedEmptyCell-color: fade(@yellow, 45);
+// O tipo da camada muda só o tom: vetor, inteligente, pixel, subcena...
+@xsheet-VectorColumn-color: #4a4a4a;
+@xsheet-LevelColumn-color: #565656;
+@xsheet-FullColorColumn-color: #626262;
+@xsheet-ChildColumn-color: #3e3e3e;
+@xsheet-FxColumn-color: #6a6a6a;
+@xsheet-ReferenceColumn-color: #333333;
+@xsheet-PaletteColumn-color: #5c5c5c;
+@xsheet-MeshColumn-color: #505050;
+@xsheet-SoundTextColumn-color: #707070;
+@xsheet-SoundColumn-color: #444444;
+@xsheet-SoundColumnHL-color: @yellow;
+@xsheet-FolderColumn-color: #707070;
+@xsheet-PegbarColumn-color: #5a5a5a;
+@xsheet-ActiveCamera-color: #707070;
+@xsheet-OtherCamera-color: #505050;
+@xsheet-DragBarHighlight-color: @yellow;
+@xsheet-PreviewButtonBgOn-color: #4a4a4a;
+@xsheet-CamstandButtonBgOn-color: #4a4a4a;
+@xsheet-LockButtonBgOn-color: #ffffff;
+@timeline-FrameRangeMarkerLine-color: #6e6e6e;
+@timeline-IconLine-color: #4a4a4a;
+
+// -----------------------------------------------------------------------------
+// Regras próprias
+// -----------------------------------------------------------------------------
+
+SceneViewer {
+  qproperty-BGColor: @viewer-gray;
+  qproperty-PreviewBGColor: @viewer-gray;
+}
+
+TPanelTitleBar {
+  height: 24;
+  min-height: 24;
+  qproperty-Striped: true; // barra listrada e título no centro
+}
+
+#TopBarTab::tab {
+  border: 2 solid @ink;
+  margin: 2 3 2 3;
+  padding: 2 9 2 9;
+  &:selected {
+    background-color: @ink;
+    color: @paper;
+  }
+}
+
+QTextEdit,
+QPlainTextEdit,
+QTextBrowser {
+  background-color: @paper;
+  border: 2 solid @ink;
+  color: @ink;
+}
+
+#expandButton:checked {
+  background-color: @ink;
+  border-color: @ink;
+  color: @paper;
+}
+
+XsheetViewer {
+  qproperty-TimelinePreviewButtonBgOnColor: #000000;
+  qproperty-TimelinePreviewButtonBgOffColor: #000000;
+  qproperty-TimelineCamstandButtonBgOnColor: #000000;
+  qproperty-TimelineCamstandButtonBgOffColor: #000000;
+  qproperty-TimelineLockButtonBgOnColor: #000000;
+  qproperty-TimelineLockButtonBgOffColor: #000000;
+  qproperty-TimelineConfigButtonBgColor: #000000;
+  qproperty-XsheetPreviewButtonOnImage: url('../Medium/imgs/white/x_prev_eye_on.svg');
+  qproperty-XsheetPreviewButtonOffImage: url('../Medium/imgs/white/x_prev_eye_off.svg');
+  qproperty-XsheetUnifiedButtonTranspImage: url('../Medium/imgs/white/x_prev_eye_transp.svg');
+  qproperty-XsheetCamstandButtonOnImage: url('../Medium/imgs/white/x_table_view_on.svg');
+  qproperty-XsheetCamstandButtonTranspImage: url('../Medium/imgs/white/x_table_view_transp.svg');
+  qproperty-XsheetCamstandButtonOffImage: url('../Medium/imgs/white/x_table_view_off.svg');
+  qproperty-XsheetLockButtonOnImage: url('../Medium/imgs/white/x_lock_on.svg');
+  qproperty-XsheetLockButtonOffImage: url('../Medium/imgs/white/x_lock_off.svg');
+  qproperty-XsheetConfigButtonImage: url('../Medium/imgs/white/x_config.svg');
+  qproperty-TimelinePreviewButtonOnImage: url('../Medium/imgs/white/preview_small.svg');
+  qproperty-TimelinePreviewButtonOffImage: url('../Medium/imgs/white/transparent.svg');
+  qproperty-TimelineUnifiedButtonTranspImage: url('../Medium/imgs/white/preview_trans_small.svg');
+  qproperty-TimelineCamstandButtonOnImage: url('../Medium/imgs/white/table_small.svg');
+  qproperty-TimelineCamstandButtonTranspImage: url('../Medium/imgs/white/trans_small.svg');
+  qproperty-TimelineCamstandButtonOffImage: url('../Medium/imgs/white/transparent.svg');
+  qproperty-TimelineLockButtonOnImage: url('../Medium/imgs/white/lock_on_small.svg');
+  qproperty-TimelineLockButtonOffImage: url('../Medium/imgs/white/transparent.svg');
+  qproperty-TimelineConfigButtonImage: url('../Medium/imgs/white/timeline_config.svg');
+}

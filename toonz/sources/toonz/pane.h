@@ -191,6 +191,7 @@ class TPanelTitleBar final : public QFrame {
 
   QColor m_titleColor, m_activeTitleColor, m_overColor;
   QPixmap m_closeButtonPixmap, m_closeButtonOverPixmap;
+  bool m_striped = false;
 
 public:
   TPanelTitleBar(QWidget *parent                      = 0,
@@ -212,6 +213,10 @@ public:
   QColor getOverColor() const;
   void setOverColor(const QColor &color);
 
+  // Atrito Studio: striped bar with the title in the middle, set by the theme
+  bool isStriped() const { return m_striped; }
+  void setStriped(bool on) { m_striped = on; }
+
 protected:
   void resizeEvent(QResizeEvent *e) override;
 
@@ -230,6 +235,7 @@ protected:
   Q_PROPERTY(QColor ActiveTitleColor READ getActiveTitleColor WRITE
                  setActiveTitleColor);
   Q_PROPERTY(QColor OverColor READ getOverColor WRITE setOverColor);
+  Q_PROPERTY(bool Striped READ isStriped WRITE setStriped);
 
 signals:
 

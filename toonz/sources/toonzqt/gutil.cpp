@@ -469,10 +469,40 @@ QPixmap generateIconPixmap(const QString &iconSVGName, qreal opacity,
 
 //-----------------------------------------------------------------------------
 
+// Atrito Studio: the "Atrito" themes are 1 bit, and a checked button swaps its
+// background. Swap black and white in the icon too, and keep any other color
+bool isOneBitTheme() {
+  return Preferences::instance()
+      ->getStringValue(CurrentStyleSheetName)
+      .startsWith("Atrito");
+}
+
+QImage swapBlackAndWhite(const QImage &input) {
+  if (input.isNull()) return QImage();
+  QImage image = input.convertToFormat(QImage::Format_ARGB32);
+  for (int y = 0; y < image.height(); ++y) {
+    QRgb *pixel = reinterpret_cast<QRgb *>(image.scanLine(y));
+    QRgb *end   = pixel + image.width();
+    for (; pixel != end; ++pixel) {
+      const int r = qRed(*pixel), g = qGreen(*pixel), b = qBlue(*pixel);
+      if (r == g && g == b)
+        *pixel = qRgba(255 - r, 255 - g, 255 - b, qAlpha(*pixel));
+    }
+  }
+  return image;
+}
+
+//-----------------------------------------------------------------------------
+
 // Process and populate all modes and states of a QIcon
 void addImagesToIcon(QIcon &icon, const QImage &baseImg, const QImage &overImg,
-                     const QImage &onImg, bool useFullOpacity) {
+                     const QImage &onSourceImg, bool useFullOpacity) {
   if (baseImg.isNull()) return;
+
+  const QImage onImg =
+      isOneBitTheme()
+          ? swapBlackAndWhite(onSourceImg.isNull() ? baseImg : onSourceImg)
+          : onSourceImg;
 
   ThemeManager &themeManager = ThemeManager::getInstance();
   const qreal offOpacity = useFullOpacity ? 1.0 : themeManager.getOffOpacity();

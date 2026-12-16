@@ -412,9 +412,9 @@ void Preferences::definePreferenceItems() {
 
   // Interface
   define(CurrentStyleSheetName, "CurrentStyleSheetName", QMetaType::QString,
-         "Dark");
+         "AtritoClaro");
   define(additionalStyleSheet, "additionalStyleSheet", QMetaType::QString, "");
-  define(iconTheme, "iconTheme", QMetaType::Bool, false);
+  define(iconTheme, "iconTheme", QMetaType::Bool, true);
   define(pixelsOnly, "pixelsOnly", QMetaType::Bool, true);
   define(oldUnits, "oldUnits", QMetaType::QString, "mm");
   define(oldCameraUnits, "oldCameraUnits", QMetaType::QString, "inch");
@@ -444,6 +444,8 @@ void Preferences::definePreferenceItems() {
 #else
   QString defaultFont("Helvetica");
 #endif
+  // Atrito Studio: Aleo is shipped inside the program (see atritobranding.h)
+  defaultFont = "Aleo";
   define(interfaceFont, "interfaceFont", QMetaType::QString, defaultFont);
   define(interfaceFontStyle, "interfaceFontStyle", QMetaType::QString,
          "Regular");
@@ -622,7 +624,7 @@ void Preferences::definePreferenceItems() {
   define(currentTimelineEnabled, "currentTimelineEnabled", QMetaType::Bool,
          true);
   define(currentColumnColor, "currentColumnColor", QMetaType::QColor,
-         QColor(Qt::cyan));
+         QColor(237, 255, 0));
   define(currentCellColor, "currentCellColor", QMetaType::QColor,
          QColor(Qt::cyan));
   // define(levelNameOnEachMarkerEnabled, "levelNameOnEachMarkerEnabled",

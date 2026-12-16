@@ -1,6 +1,7 @@
 
 
 #include "pane.h"
+#include "atritobranding.h"
 
 // Tnz6 includes
 #include "tapp.h"
@@ -706,7 +707,34 @@ void TPanelTitleBar::paintEvent(QPaintEvent *) {
     isPanelActive = isActiveWindow();
   }
 
-  if (dw->getOrientation() == TDockWidget::vertical) {
+  if (m_striped && dw->getOrientation() == TDockWidget::vertical) {
+    // The stripes stop around the title and before the buttons
+    const QColor paper(qGray(m_titleColor.rgb()) < 128 ? Qt::white : Qt::black);
+    const int top      = (rect.height() - 2 - 14) / 2;
+    int right          = rect.width() - 4;  // where the buttons start
+    for (QObject *child : children()) {
+      QWidget *widget = qobject_cast<QWidget *>(child);
+      if (widget && widget->isVisible())
+        right = std::min(right, widget->geometry().left() - 4);
+    }
+    if (dw->isFloating()) right = std::min(right, rect.right() - 23);
+    for (int y = top; y < top + 16; y += 4)
+      painter.fillRect(4, y, right - 4, 2, m_titleColor);
+
+    const QFont oldFont = painter.font();
+    painter.setFont(Atrito::titleFont(11));
+    const QString titleText = painter.fontMetrics().elidedText(
+        dw->windowTitle(), Qt::ElideRight, rect.width() - 60);
+    const int textWidth = painter.fontMetrics().horizontalAdvance(titleText);
+    // Stay in the middle, unless the buttons on the right need the room
+    const int x = std::max(
+        8, std::min((rect.width() - textWidth) / 2, right - textWidth - 8));
+    const QRect textRect(x - 8, 0, textWidth + 16, rect.height() - 2);
+    painter.fillRect(textRect, paper);
+    painter.setPen(isPanelActive ? m_activeTitleColor : m_titleColor);
+    painter.drawText(textRect, Qt::AlignCenter, titleText);
+    painter.setFont(oldFont);
+  } else if (dw->getOrientation() == TDockWidget::vertical) {
     QString titleText = painter.fontMetrics().elidedText(
         dw->windowTitle(), Qt::ElideRight, rect.width() - 50);
 

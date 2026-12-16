@@ -536,6 +536,7 @@ void PreferencesPopup::onStyleSheetTypeChanged() {
   bool themeCondition =
       currentStyle.contains("file:///") && (currentStyle.contains("Light") ||
                                             currentStyle.contains("Neutral")) ||
+      currentStyle.contains("AtritoClaro") ||
       currentStyle.contains("imgs/black");
 
   if (themeCondition) {
