@@ -540,6 +540,13 @@
 #define MI_CurrentDrawingOnTop "MI_CurrentDrawingOnTop"
 
 #define MI_OpenAlignmentPanel "MI_OpenAlignmentPanel"
+#define MI_OpenLayersPanel "MI_OpenLayersPanel"
+#define MI_NewLineLayer "MI_NewLineLayer"
+#define MI_NewPaintLayer "MI_NewPaintLayer"
+#define MI_NewDrawing "MI_NewDrawing"
+#define MI_DuplicateDrawing "MI_DuplicateDrawing"
+#define MI_HoldLonger "MI_HoldLonger"
+#define MI_HoldShorter "MI_HoldShorter"
 
 #define MI_NewFolder "MI_NewFolder"
 #define MI_NewAnimationFolder "MI_NewAnimationFolder"

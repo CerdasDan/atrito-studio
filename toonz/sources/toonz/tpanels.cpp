@@ -30,6 +30,7 @@
 #include "stopmotioncontroller.h"
 #include "motionpathpanel.h"
 #include "alignmentpane.h"
+#include "layerspanel.h"
 #include "preproductionboard.h"
 
 #include "tasksviewer.h"
@@ -1057,7 +1058,8 @@ public:
     // panel->setAllowedAreas(Qt::LeftDockWidgetArea|Qt::RightDockWidgetArea);
     //    panel->setFixedWidth(44);  // 35
     //    toolbar->setFixedWidth(34);
-    panel->setWindowTitle(QString(""));
+    panel->setWindowTitle(isOneBitTheme() ? QObject::tr("Ferramentas")
+                                           : QString(""));
     panel->getTitleBar()->showTitleBar(TApp::instance()->getShowTitleBars());
     connect(TApp::instance(), SIGNAL(showTitleBars(bool)), panel->getTitleBar(),
             SLOT(showTitleBar(bool)));
@@ -1880,6 +1882,26 @@ OpenFloatingPanel openVectorAlignmentPanelCommand(
     QObject::tr("Align and Distribute"));
 
 //-----------------------------------------------------------------------------
+
+//=============================================================================
+// LayersFactory (Atrito Studio)
+//-----------------------------------------------------------------------------
+
+class LayersFactory final : public TPanelFactory {
+public:
+  LayersFactory() : TPanelFactory("Layers") {}
+  void initialize(TPanel *panel) override {
+    panel->setWidget(new LayersPane(panel));
+    panel->setWindowTitle(QObject::tr("Camadas"));
+    panel->setMinimumWidth(230);
+    panel->setMaximumWidth(360);
+    panel->resize(290, 500);
+    panel->setIsMaximizable(false);
+  }
+} layersFactory;
+
+OpenFloatingPanel openLayersPanelCommand(MI_OpenLayersPanel, "Layers",
+                                         QObject::tr("Camadas"));
 
 //=============================================================================
 // FxBrowserPanel

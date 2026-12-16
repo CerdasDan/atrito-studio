@@ -5281,7 +5281,8 @@ void StyleEditor::onStyleSwitched() {
     m_oldStyle    = TColorStyleP();
     m_editedStyle = TColorStyleP();
 
-    m_parent->setWindowTitle(tr("No Style Selected"));
+    m_parent->setWindowTitle(isOneBitTheme() ? tr("Cor")
+                                             : tr("No Style Selected"));
     return;
   }
 
@@ -5317,9 +5318,11 @@ void StyleEditor::onStyleSwitched() {
       statusText +=
           QString(" (Picked from %1,%2)").arg(pickedPos.x).arg(pickedPos.y);
 
-    m_parent->setWindowTitle(statusText);
+    m_parent->setWindowTitle(isOneBitTheme() ? tr("Cor")
+                                             : statusText);
   } else {
-    m_parent->setWindowTitle(tr("Style Editor - No Valid Style Selected"));
+    m_parent->setWindowTitle(isOneBitTheme() ? tr("Cor")
+                                             : tr("Style Editor - No Valid Style Selected"));
   }
   enable(!isStyleNull && isValidIndex, isColorInField, isCleanUpPalette);
 }

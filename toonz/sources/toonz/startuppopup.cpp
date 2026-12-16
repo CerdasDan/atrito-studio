@@ -181,6 +181,7 @@ StartupPopup::StartupPopup()
                                seconds);
   m_autoSaveOnCB->setChecked(Preferences::instance()->isAutosaveEnabled());
   m_autoSaveOnCB->setStyleSheet("QCheckBox{ background-color: none; }");
+  m_autoSaveTimeFld->setMinimumHeight(24);
   m_autoSaveTimeFld->setEnabled(m_autoSaveOnCB->isChecked());
   m_autoSaveTimeFld->setCurrentIndex(m_autoSaveTimeFld->findData(
       Preferences::instance()->getAutosavePeriod()));

@@ -5,6 +5,7 @@
 
 #include <QFont>
 #include <QFontDatabase>
+#include <QHash>
 #include <QIcon>
 #include <QPixmap>
 #include <QString>
@@ -19,7 +20,7 @@
 namespace Atrito {
 
 inline QString appName() { return QStringLiteral("Atrito Studio"); }
-inline QString appVersion() { return QStringLiteral("0.4.1"); }
+inline QString appVersion() { return QStringLiteral("0.5"); }
 inline QString fullName() { return appName() + " " + appVersion(); }
 
 // Boldonse for titles, Aleo for running text
@@ -47,10 +48,52 @@ inline QPixmap logo(const QSize &size, bool lightTheme) {
 class BrandTranslator final : public QTranslator {
   const QList<const QTranslator *> m_inner;
 
+  // In Portuguese, plain words instead of the jargon
+  static const QHash<QString, QString> &plainNames() {
+    static const QHash<QString, QString> names = {
+        {"2D", "Desenhar"},
+        {"Timing", "Animar"},
+        {"FX", "Efeitos"},
+        {"StopMotion", "Stop motion"},
+        {"Browser", "Arquivos"},
+        {"Level", "Camada"},
+        {"Cells", "Quadro"},
+        {"&Style Editor", "Cor"},
+        {"Style Editor", "Cor"},
+        {"&Level Strip", "Desenhos da camada"},
+        {"Level Strip", "Desenhos da camada"},
+        {"Level:  ", "Desenhos: "},
+        {"Level Palette: ", "Paleta: "},
+        {"&Level Palette", "Paleta"},
+        {"Level Palette", "Paleta"},
+        {"&Tool Option Bar", "Opções da ferramenta"},
+        {"&Toolbar", "Ferramentas"},
+        {"&Timeline", "Linha do tempo"},
+        {"&Xsheet", "Ficha de filmagem"},
+        {"Toggle Auto-Creation", "Criar desenho ao riscar em quadro vazio"},
+        {"Toggle Creation In Hold Cells",
+         "Criar desenho ao riscar em quadro segurado"},
+        {"Toggle Auto-Stretch", "Esticar o desenho até o próximo"},
+        {"Toggle Implicit Hold", "Segurar o desenho até o próximo"},
+        {"Open Existing Scene", "Abrir uma cena"},
+        {"Open Project...", "Abrir projeto..."},
+        {"Explore Folder", "Abrir a pasta"},
+        {"Show Tips Window when Tahoma2D Starts", "Mostrar dicas ao abrir"},
+        {"Import Preferences", "Importar preferências"},
+        {"Search:", "Procurar:"},
+        {"Paint Behind", "Pintar por trás"},
+        {"Reframe on 1's", "Animar em 1"},
+        {"Reframe on 2's", "Animar em 2"},
+        {"Reframe on 3's", "Animar em 3"},
+    };
+    return names;
+  }
+  bool m_isPortuguese;
+
 public:
   // inner: in order of priority, highest first
-  explicit BrandTranslator(const QList<const QTranslator *> &inner)
-      : m_inner(inner) {}
+  BrandTranslator(const QList<const QTranslator *> &inner, bool isPortuguese)
+      : m_inner(inner), m_isPortuguese(isPortuguese) {}
 
   bool isEmpty() const override { return false; }
 
@@ -58,6 +101,21 @@ public:
                     const char *disambiguation = nullptr,
                     int n                      = -1) const override {
     const QString source = QString::fromUtf8(sourceText);
+    if (m_isPortuguese) {
+      auto it = plainNames().find(source);
+      if (it != plainNames().end()) return it.value();
+      if (source.contains("Onion Skin", Qt::CaseInsensitive)) {
+        for (const QTranslator *translator : m_inner) {
+          QString text =
+              translator->translate(context, sourceText, disambiguation, n);
+          if (!text.isEmpty())
+            return text.replace("Onion Skin", "Papel-cebola",
+                                Qt::CaseInsensitive);
+        }
+        return QString(source).replace("Onion Skin", "Papel-cebola",
+                                       Qt::CaseInsensitive);
+      }
+    }
     if (!source.contains("Tahoma2D")) return QString();
     // Credits, licenses and references to the original program stay as they are
     if (qstrcmp(context, "AboutPopup") == 0 ||

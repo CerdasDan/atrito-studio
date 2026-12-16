@@ -223,8 +223,44 @@ TPanelTitleBar {
   }
 }
 
-#toolGrid {
+#toolGrid, #toolGridArea, #LayersPane, #LayersScrollArea {
   background-color: @paper;
+}
+
+// Thin, to leave room for the three columns
+#toolGridArea QScrollBar:vertical {
+  width: 8;
+  &::handle {
+    margin: 0;
+  }
+  &::add-line, &::sub-line {
+    height: 0;
+  }
+}
+
+#toolGroupLabel {
+  background-color: @paper;
+  color: @ink;
+  font-weight: bold;
+  margin-top: 3;
+}
+
+#LayersLine {
+  background-color: @ink;
+}
+
+#LayersButton {
+  border: 2 solid @ink;
+  border-radius: 0;
+  padding: 4 4;
+}
+
+// Black in both themes: the yellow of the shortcut only goes on black
+QToolTip {
+  background-color: #000000;
+  border: 2 solid #ffffff;
+  color: #ffffff;
+  padding: 4;
 }
 
 #toolGrid QToolButton#toolGridButton {

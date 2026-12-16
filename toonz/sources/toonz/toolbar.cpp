@@ -24,7 +24,10 @@
 // TnzBase includes
 #include "tenv.h"
 
+#include <QLabel>
 #include <QPainter>
+#include <QScrollArea>
+#include <QToolTip>
 #include <QAction>
 #include <QToolButton>
 #include <QVBoxLayout>
@@ -34,6 +37,111 @@
 #include <QStyle>
 
 TEnv::IntVar ShowAllToolsToggle("ShowAllToolsToggle", 1);
+
+//=============================================================================
+// Atrito Studio: the tools by what they are for, each with its explanation
+//-----------------------------------------------------------------------------
+
+namespace {
+
+struct ToolInfo {
+  const char *m_id, *m_name, *m_text;
+};
+struct ToolGroup {
+  const char *m_name;
+  std::vector<ToolInfo> m_tools;
+};
+
+const std::vector<ToolGroup> &toolGroups() {
+  static const std::vector<ToolGroup> groups = {
+      {QT_TRANSLATE_NOOP("Toolbar", "Desenhar"),
+       {{T_Brush, "Pincel", "Desenha à mão livre, com a pressão da caneta."},
+        {T_Geometric, "Formas", "Retângulo, círculo, reta, curva e polígono."},
+        {T_Type, "Texto", "Escreve com as fontes do computador."},
+        {T_Eraser, "Borracha", "Apaga linhas e áreas."},
+        {T_Selection, "Seleção",
+         "Escolhe uma parte do desenho para mover, girar ou aumentar."}}},
+      {QT_TRANSLATE_NOOP("Toolbar", "Pintar"),
+       {{T_Fill, "Balde", "Preenche uma área fechada com a cor atual."},
+        {T_PaintBrush, "Pincel de pintura",
+         "Pinta sem cobrir a linha. Só em camadas de pixel."},
+        {T_Tape, "Fita",
+         "Fecha os buracos da linha, para o balde não vazar."},
+        {T_StylePicker, "Pegar cor do desenho",
+         "Clique num traço ou numa área para usar a cor dela."},
+        {T_RGBPicker, "Conta-gotas",
+         "Pega qualquer cor da tela e põe na cor atual."}}},
+      {QT_TRANSLATE_NOOP("Toolbar", "Corrigir linha"),
+       {{T_ControlPointEditor, "Pontos",
+         "Ajusta a linha pelos pontos dela. Só em vetor."},
+        {T_Pump, "Engrossar",
+         "Engrossa ou afina um trecho da linha. Só em vetor."},
+        {T_Pinch, "Puxar", "Puxa um trecho da linha. Só em vetor."},
+        {T_Magnet, "Ímã",
+         "Empurra e puxa várias linhas de uma vez. Só em vetor."},
+        {T_Bender, "Dobrar", "Curva as linhas em volta de um ponto. Só em "
+                             "vetor."},
+        {T_Iron, "Alisar", "Tira os tremidos da linha. Só em vetor."},
+        {T_Cutter, "Cortar", "Corta a linha em duas. Só em vetor."}}},
+      {QT_TRANSLATE_NOOP("Toolbar", "Animar"),
+       {{T_Edit, "Mover camada",
+         "Move, gira e aumenta a camada inteira. Cada mudança vira um "
+         "quadro-chave."},
+        {T_Skeleton, "Esqueleto",
+         "Liga as partes de um personagem, como osso e articulação."},
+        {T_Plastic, "Malha",
+         "Dobra um desenho pronto como se fosse de borracha. Boa para cabelo "
+         "e roupa."},
+        {T_Hook, "Gancho",
+         "Marca o ponto em que uma camada se prende a outra."},
+        {T_Tracker, "Rastrear",
+         "Segue um ponto da imagem ao longo dos quadros."}}},
+      {QT_TRANSLATE_NOOP("Toolbar", "Guias"),
+       {{T_PerspectiveGrid, "Perspectiva",
+         "Monta uma grade de perspectiva para desenhar por cima."},
+        {T_Symmetry, "Simetria", "Repete o traço do outro lado do eixo."},
+        {T_Ruler, "Régua", "Mede distâncias e ângulos no desenho."}}},
+      {QT_TRANSLATE_NOOP("Toolbar", "Ver"),
+       {{T_Zoom, "Zoom", "Aproxima e afasta a tela."},
+        {T_Rotate, "Girar a tela", "Gira a tela, sem mexer no desenho."},
+        {T_Hand, "Mão", "Arrasta a tela."}}}};
+  return groups;
+}
+
+//-----------------------------------------------------------------------------
+
+class ToolGridButton final : public QToolButton {
+  ToolInfo m_info;
+
+public:
+  ToolGridButton(QWidget *parent, const ToolInfo &info)
+      : QToolButton(parent), m_info(info) {}
+
+protected:
+  bool event(QEvent *e) override {
+    if (e->type() != QEvent::ToolTip) return QToolButton::event(e);
+    const QString shortcut =
+        defaultAction()
+            ? defaultAction()->shortcut().toString(QKeySequence::NativeText)
+            : QString();
+    QString text = "<table width='230'><tr><td><b>" +
+                   QObject::tr(m_info.m_name) + "</b></td>";
+    if (!shortcut.isEmpty())
+      text += "<td align='right'><font color='#edff00'>" +
+              QObject::tr("Atalho: %1").arg(shortcut.toHtmlEscaped()) +
+              "</font></td>";
+    text += "</tr><tr><td colspan='2'>" + QObject::tr(m_info.m_text);
+    if (!isEnabled())
+      text += "<br><i>" +
+              QObject::tr("Não funciona na camada ou no quadro atual.") +
+              "</i>";
+    text += "</td></tr></table>";
+    QToolTip::showText(mapToGlobal(QPoint(width() + 4, 0)), text, this);
+    return true;
+  }
+};
+
+}  // namespace
 
 //=============================================================================
 // Toolbar
@@ -50,7 +158,7 @@ Toolbar::Toolbar(QWidget *parent, bool isViewerToolbar)
   if (m_isViewerToolbar) m_isVertical = false;
 
   m_panel      = dynamic_cast<TPanel *>(parent);
-  if (m_panel) m_panel->resize(hasTwoColumns() ? 90 : 44, 780);
+  if (m_panel) m_panel->resize(hasGroups() ? 140 : 44, 780);
 
   setMovable(false);
   setIconSize(QSize(20, 20));
@@ -148,7 +256,7 @@ void Toolbar::updateToolbar() {
 
   int levelBasedDisplay = Preferences::instance()->getLevelBasedToolsDisplay();
 
-  const bool twoColumns = hasTwoColumns();
+  const bool inGroups = hasGroups();
   QList<QAction *> gridTools;
 
   bool actionEnabled     = false;
@@ -166,7 +274,7 @@ void Toolbar::updateToolbar() {
       enable = true;
 
     if (!m_isExpanded && m_buttonLayout[idx].collapsible) continue;
-    if (twoColumns && m_buttonLayout[idx].isSeparator) continue;
+    if (inGroups && m_buttonLayout[idx].isSeparator) continue;
 
     if (!m_buttonLayout[idx].action) {
       if (m_buttonLayout[idx].isSeparator)
@@ -181,7 +289,7 @@ void Toolbar::updateToolbar() {
     else if (!enable)
       continue;
 
-    if (twoColumns) {
+    if (inGroups) {
       if (m_buttonLayout[idx].action)
         gridTools.append(m_buttonLayout[idx].action);
       continue;
@@ -192,8 +300,8 @@ void Toolbar::updateToolbar() {
     if (m_buttonLayout[idx].isSeparator) actionEnabled = false;
   }
 
-  if (twoColumns) fillGrid(gridTools);
-  if (m_gridAction) m_gridAction->setVisible(twoColumns);
+  if (inGroups) fillGrid(gridTools);
+  if (m_gridAction) m_gridAction->setVisible(inGroups);
 
   addAction(m_expandAction);
 
@@ -224,7 +332,7 @@ Toolbar::~Toolbar() {}
 
 //-----------------------------------------------------------------------------
 
-bool Toolbar::hasTwoColumns() const {
+bool Toolbar::hasGroups() const {
   return m_isVertical && !m_isViewerToolbar && isOneBitTheme();
 }
 
@@ -235,37 +343,53 @@ void Toolbar::fillGrid(const QList<QAction *> &tools) {
   if (m_grid && tools == m_gridTools) return;
   m_gridTools = tools;
 
-  if (!m_grid) {
-    m_grid = new QWidget(this);
-    m_grid->setObjectName("toolGrid");
-    QGridLayout *layout = new QGridLayout(m_grid);
-    layout->setContentsMargins(2, 6, 2, 6);
-    layout->setSpacing(4);
-    layout->setAlignment(Qt::AlignHCenter | Qt::AlignTop);
+  // On a small screen the tools scroll
+  QScrollArea *area = static_cast<QScrollArea *>(m_grid);
+  if (!area) {
+    area = new QScrollArea(this);
+    area->setObjectName("toolGridArea");
+    area->setFrameShape(QFrame::NoFrame);
+    area->setWidgetResizable(true);
+    area->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    area->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+    area->setMinimumHeight(120);
+    m_grid       = area;
     m_gridAction = insertWidget(m_expandAction, m_grid);
   }
 
-  QGridLayout *layout = static_cast<QGridLayout *>(m_grid->layout());
-  while (QLayoutItem *item = layout->takeAt(0)) {
-    if (QWidget *button = item->widget()) {
-      button->hide();
-      button->deleteLater();
-    }
-    delete item;
-  }
+  QWidget *content = new QWidget;
+  content->setObjectName("toolGrid");
+  QGridLayout *layout = new QGridLayout(content);
+  layout->setContentsMargins(6, 4, 6, 6);
+  layout->setHorizontalSpacing(4);
+  layout->setVerticalSpacing(4);
+  layout->setAlignment(Qt::AlignLeft | Qt::AlignTop);
 
-  for (int i = 0; i < tools.size(); i++) {
-    QToolButton *button = new QToolButton(m_grid);
-    button->setObjectName("toolGridButton");
-    button->setDefaultAction(tools[i]);
-    button->setToolButtonStyle(Qt::ToolButtonIconOnly);
-    button->setIconSize(QSize(20, 20));
-    button->setFixedSize(34, 34);
-    button->setFocusPolicy(Qt::NoFocus);
-    layout->addWidget(button, i / 2, i % 2);
-    button->show();
+  int row = 0;
+  for (const ToolGroup &group : toolGroups()) {
+    int count = 0;
+    for (const ToolInfo &info : group.m_tools) {
+      QAction *action = CommandManager::instance()->getAction(info.m_id);
+      if (!action || !tools.contains(action)) continue;
+      if (count == 0) {
+        QLabel *label = new QLabel(tr(group.m_name), content);
+        label->setObjectName("toolGroupLabel");
+        layout->addWidget(label, row++, 0, 1, 3);
+      }
+      ToolGridButton *button = new ToolGridButton(content, info);
+      button->setObjectName("toolGridButton");
+      button->setDefaultAction(action);
+      button->setToolButtonStyle(Qt::ToolButtonIconOnly);
+      button->setIconSize(QSize(20, 20));
+      button->setFixedSize(34, 34);
+      button->setFocusPolicy(Qt::NoFocus);
+      layout->addWidget(button, row + count / 3, count % 3);
+      count++;
+    }
+    row += (count + 2) / 3;
   }
-  m_grid->updateGeometry();
+  area->setWidget(content);  // deletes the previous one
+  content->show();
 }
 
 //-----------------------------------------------------------------------------
@@ -354,7 +478,7 @@ void Toolbar::updateOrientation(bool isVertical) {
 
   m_isVertical = isVertical;
 
-  const int barWidth   = hasTwoColumns() ? 80 : 34;
+  const int barWidth   = hasGroups() ? 130 : 34;
   const int panelWidth = barWidth + 10;
 
   if (!m_isViewerToolbar) {

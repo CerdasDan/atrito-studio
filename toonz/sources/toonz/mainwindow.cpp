@@ -82,7 +82,8 @@ TEnv::IntVar BCheckToggleAction("BCheckToggleAction", 0);
 TEnv::IntVar GCheckToggleAction("GCheckToggleAction", 0);
 TEnv::IntVar ACheckToggleAction("ACheckToggleAction", 0);
 TEnv::IntVar LinkToggleAction("LinkToggleAction", 0);
-TEnv::IntVar ShowMainToolbarAction("ShowMainToolbarAction", 1);
+// Atrito Studio: all it has is in the menus; it can be shown again in View
+TEnv::IntVar ShowMainToolbarAction("ShowMainToolbarAction", 0);
 TEnv::IntVar ShowStatusBarAction("ShowStatusBarAction", 1);
 // TEnv::IntVar DockingCheckToggleAction("DockingCheckToggleAction", 1);
 TEnv::IntVar ShiftTraceToggleAction("ShiftTraceToggleAction", 0);
@@ -2190,6 +2191,30 @@ void MainWindow::defineActions() {
       "new_folder_line_layer",
       tr("Adiciona uma camada de linha à pasta de animação. Ela é em pixel, ou "
          "em vetor com a opção Linha em vetor ligada."));
+  createMenuLevelAction(
+      MI_NewLineLayer, QT_TR_NOOP("Nova camada de linha"), "",
+      "new_folder_line_layer",
+      tr("Cria uma camada de linha fora das pastas."));
+  createMenuLevelAction(MI_NewPaintLayer, QT_TR_NOOP("Nova camada de cor"), "",
+                        "new_folder_paint_layer",
+                        tr("Cria uma camada de pintura fora das pastas."));
+  createMenuCellsAction(
+      MI_NewDrawing, QT_TR_NOOP("Desenho novo"), "", "add_cell",
+      tr("Cria um desenho em branco no quadro atual. Se já houver um, ele vai "
+         "para o quadro seguinte."));
+  createMenuCellsAction(
+      MI_DuplicateDrawing, QT_TR_NOOP("Duplicar desenho"), "",
+      "duplicate_drawing",
+      tr("Copia o desenho atual para um desenho novo, em todas as camadas da "
+         "pasta."));
+  createMenuCellsAction(
+      MI_HoldLonger, QT_TR_NOOP("Segurar mais 1 quadro"), "", "hold_longer",
+      tr("O desenho deste quadro fica na tela por mais um quadro. Os seguintes "
+         "andam para frente."));
+  createMenuCellsAction(
+      MI_HoldShorter, QT_TR_NOOP("Segurar menos 1 quadro"), "", "hold_shorter",
+      tr("O desenho deste quadro fica na tela por um quadro a menos. Os "
+         "seguintes andam para trás."));
   createToggle(
       MI_ToggleVectorLine, QT_TR_NOOP("Linha em vetor"), "",
       AnimationFolder::isLineVector(), MenuLevelCommandType, "toggle_vector_line",
@@ -2579,6 +2604,7 @@ void MainWindow::defineActions() {
   createMenuWindowsAction(MI_OpenGuidedDrawingControls,
                           QT_TR_NOOP("Guided Tweening Controls"), "",
                           "guided_drawing");
+  createMenuWindowsAction(MI_OpenLayersPanel, QT_TR_NOOP("Camadas"), "", "");
   createMenuWindowsAction(MI_OpenAlignmentPanel,
                           QT_TR_NOOP("Align and Distribute Panel"), "",
                           "");

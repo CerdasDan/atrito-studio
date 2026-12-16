@@ -26,8 +26,8 @@ class Toolbar final : public QToolBar, public SaveLoadQSettings {
   bool m_isVertical = true;
   QToolButton *m_moreButton;
 
-  // Atrito Studio: tools in two columns, used by the 1 bit themes
-  QWidget *m_grid       = nullptr;
+  // Atrito Studio: tools in named groups, used by the 1 bit themes
+  QWidget *m_grid       = nullptr;  // a scroll area
   QAction *m_gridAction = nullptr;
   QList<QAction *> m_gridTools;
 
@@ -69,7 +69,7 @@ public:
 
 protected:
   bool addAction(QAction *act);
-  bool hasTwoColumns() const;
+  bool hasGroups() const;
   void fillGrid(const QList<QAction *> &tools);
 
   void showEvent(QShowEvent *e) override;

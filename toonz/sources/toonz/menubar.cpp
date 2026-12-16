@@ -466,6 +466,8 @@ void TopBar::loadMenubar() {
     addMenuItem(newMenu, MI_NewFolderSketchLayer);
     addMenuItem(newMenu, MI_NewFolderLineLayer);
     addMenuItem(newMenu, MI_NewFolderPaintLayer);
+    addMenuItem(newMenu, MI_NewLineLayer);
+    addMenuItem(newMenu, MI_NewPaintLayer);
     addMenuItem(newMenu, MI_ToggleVectorLine);
     addMenuItem(newMenu, MI_ToggleLooseLayer);
     addMenuItem(newMenu, MI_ToggleOutOfVideo);
@@ -568,6 +570,10 @@ void TopBar::loadMenubar() {
     addMenuItem(inbetweenMenu, MI_InbetweenEaseInOut);
   }
   addMenuItem(cellsMenu, MI_Autorenumber);
+  addMenuItem(cellsMenu, MI_NewDrawing);
+  addMenuItem(cellsMenu, MI_DuplicateDrawing);
+  addMenuItem(cellsMenu, MI_HoldLonger);
+  addMenuItem(cellsMenu, MI_HoldShorter);
   addMenuItem(cellsMenu, MI_CreateBlankDrawing);
   addMenuItem(cellsMenu, MI_Duplicate);
   addMenuItem(cellsMenu, MI_StopFrameHold);
@@ -705,6 +711,7 @@ void TopBar::loadMenubar() {
   addMenuItem(windowsMenu, MI_OpenMotionPathPanel);
   addMenuItem(windowsMenu, MI_StartupPopup);
   addMenuItem(windowsMenu, MI_OpenGuidedDrawingControls);
+  addMenuItem(windowsMenu, MI_OpenLayersPanel);
   addMenuItem(windowsMenu, MI_OpenAlignmentPanel);
   addMenuItem(windowsMenu, MI_OpenCustomPanels);
   // windowsMenu->addSeparator();

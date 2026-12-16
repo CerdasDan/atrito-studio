@@ -140,8 +140,11 @@ void CommandBar::fillToolbar(CommandBar *toolbar, CommandBarType barType,
               {MI_ToggleVectorLine, QT_TR_NOOP("Vetor")},
               {MI_NewFolderPaintLayer, QT_TR_NOOP("Cor")},
               {MI_ToggleLooseLayer, QT_TR_NOOP("Soltar")},
-              {MI_CreateBlankDrawing, QT_TR_NOOP("Desenho novo")},
-              {MI_Duplicate, QT_TR_NOOP("Duplicar")}};
+              {MI_NewDrawing, QT_TR_NOOP("Desenho novo")},
+              {MI_DuplicateDrawing, QT_TR_NOOP("Duplicar")},
+              {MI_HoldLonger, QT_TR_NOOP("Segurar +1")},
+              {MI_HoldShorter, QT_TR_NOOP("Segurar -1")},
+              {MI_Dup, QT_TR_NOOP("Repetir")}};
           auto label = labels.find(cmdStr);
           if (action && label != labels.end()) {
             action->setIconText(tr(label->second));

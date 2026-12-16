@@ -348,6 +348,8 @@
     <file>icons/dark/actions/16/new_folder_paint_layer.svg</file>
     <file>icons/dark/actions/16/toggle_loose_layer.svg</file>
     <file>icons/dark/actions/16/toggle_vector_line.svg</file>
+    <file>icons/dark/actions/16/hold_longer.svg</file>
+    <file>icons/dark/actions/16/hold_shorter.svg</file>
     <file>icons/dark/actions/16/save_level.svg</file>
 		<file>icons/dark/actions/16/save_level_as.svg</file>
 		<file>icons/dark/actions/16/save_all_levels.svg</file>

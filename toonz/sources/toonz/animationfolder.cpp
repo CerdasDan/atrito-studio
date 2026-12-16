@@ -1,6 +1,7 @@
 #include "animationfolder.h"
 
 // Tnz6 includes
+#include "cellselection.h"
 #include "menubarcommandids.h"
 #include "filmstripcommand.h"
 #include "tapp.h"
@@ -17,6 +18,7 @@
 // TnzLib includes
 #include "toonz/levelset.h"
 #include "toonz/palettecontroller.h"
+#include "toonz/preferences.h"
 #include "toonz/tcolumnhandle.h"
 #include "toonz/tframehandle.h"
 #include "toonz/toonzscene.h"
@@ -570,6 +572,7 @@ QString kindName(LayerKind kind) {
 NewLayer createLayer(LayerKind kind, const QString &name, int folderId,
                      const std::vector<std::pair<int, TFrameId>> &timing,
                      const QStack<int> &folders) {
+  // folderId 0: a layer of its own
   static const wchar_t *fileNames[] = {L"esboco", L"linha", L"cor"};
 
   TApp *app         = TApp::instance();
@@ -577,7 +580,8 @@ NewLayer createLayer(LayerKind kind, const QString &name, int folderId,
   int type = kind == Line && VectorLine ? PLI_XSHLEVEL : TZP_XSHLEVEL;
   // file names without accents, to travel between computers
   std::wstring levelName =
-      L"pasta" + std::to_wstring(folderId) + L"_" + fileNames[kind];
+      folderId ? L"pasta" + std::to_wstring(folderId) + L"_" + fileNames[kind]
+               : std::wstring(fileNames[kind]);
   TXshLevel *xl       = scene->createNewLevel(type, levelName);
   TXshSimpleLevel *sl = xl->getSimpleLevel();
   TPalette *palette   = app->getPaletteController()->getDefaultPalette(type);
@@ -629,20 +633,128 @@ QString uniqueName(TXsheet *xsh, const std::vector<int> &cols,
 
 //-----------------------------------------------------------------------------
 
-void newAnimationFolder() {
-  TApp *app    = TApp::instance();
-  TXsheet *xsh = app->getCurrentXsheet()->getXsheet();
-  int col      = std::max(0, app->getCurrentColumn()->getColumnIndex());
-  int row      = std::max(0, app->getCurrentFrame()->getFrame());
-
-  // Above the current layer, and out of the folder it may be in
-  col                = std::min(col, xsh->getColumnCount());
+// Above the current layer, and out of the folder it may be in
+int getNewColumn(TXsheet *xsh) {
+  int col =
+      std::max(0, TApp::instance()->getCurrentColumn()->getColumnIndex());
+  col = std::min(col, xsh->getColumnCount());
   TXshColumn *column = xsh->getColumn(col);
   if (column && column->isInFolder()) {
     while (column && column->isInFolder()) column = xsh->getColumn(++col);
     col++;  // the folder itself
   } else if (column && !xsh->isColumnEmpty(col))
     col++;
+  return col;
+}
+
+//-----------------------------------------------------------------------------
+
+void newLayer(LayerKind kind) {
+  TXsheet *xsh = TApp::instance()->getCurrentXsheet()->getXsheet();
+  int row      = std::max(0, TApp::instance()->getCurrentFrame()->getFrame());
+  int col      = getNewColumn(xsh);
+  std::vector<int> cols;
+  for (int c = 0; c < xsh->getColumnCount(); c++)
+    if (xsh->getColumn(c) && xsh->getColumn(c)->folderDepth() == 0)
+      cols.push_back(c);
+  std::vector<NewLayer> layers(
+      1, createLayer(kind, uniqueName(xsh, cols, kindName(kind), false), 0,
+                     {std::make_pair(row, TFrameId(1))}, QStack<int>()));
+  insertLayers(col, col, layers, QObject::tr("Nova camada"));
+}
+
+//-----------------------------------------------------------------------------
+
+// The drawing of the current frame stays one frame more, or one less; the
+// following ones move. The other layers of an animation folder follow.
+void changeHold(bool longer) {
+  TApp *app    = TApp::instance();
+  TXsheet *xsh = app->getCurrentXsheet()->getXsheet();
+  int col      = app->getCurrentColumn()->getColumnIndex();
+  int row      = app->getCurrentFrame()->getFrame();
+  TXshColumn *column = col >= 0 ? xsh->getColumn(col) : 0;
+  if (column && column->isAnimationFolder()) {
+    col    = getTimingLayer(xsh, col);
+    column = col >= 0 ? xsh->getColumn(col) : 0;
+  }
+  if (!column || !column->getLevelColumn() || row < 0) return;
+  if (column->isLocked()) {
+    DVGui::warning(QObject::tr("A camada está travada."));
+    return;
+  }
+
+  const std::vector<TXshCell> cells = getCells(column);
+  const bool implicit = Preferences::instance()->isImplicitHoldEnabled();
+  int start           = std::min(row, (int)cells.size() - 1);
+  while (implicit && start >= 0 && cells[start].isEmpty()) start--;
+  if (start < 0 || cells[start].isEmpty()) return;
+  const TXshCell drawing = cells[start];
+  while (start > 0 &&
+         (cells[start - 1] == drawing ||
+          (implicit && cells[start - 1].isEmpty() &&
+           [&]() {  // blanks between two cells of the same drawing
+             int r = start - 1;
+             while (r >= 0 && cells[r].isEmpty()) r--;
+             return r >= 0 && cells[r] == drawing;
+           }())))
+    start--;
+  int end = start;
+  while (end + 1 < (int)cells.size() &&
+         (cells[end + 1] == drawing ||
+          (implicit && cells[end + 1].isEmpty())))
+    end++;
+
+  LayerChange change;
+  change.m_col      = col;
+  change.m_oldCells = change.m_newCells = cells;
+  change.m_oldLoose = change.m_newLoose = column->isLooseInFolder();
+  if (longer) {
+    // at the end of the layer a blank would not last: repeat the drawing
+    const bool isLast = end + 1 == (int)cells.size();
+    change.m_newCells.insert(change.m_newCells.begin() + end + 1,
+                             implicit && !isLast ? TXshCell() : drawing);
+  } else {
+    if (end == start) return;
+    change.m_newCells.erase(change.m_newCells.begin() + end);
+  }
+  FollowTimingUndo *undo = new FollowTimingUndo(
+      std::vector<LayerChange>(1, change),
+      longer ? QObject::tr("Segurar mais 1 quadro")
+             : QObject::tr("Segurar menos 1 quadro"));
+  undo->redo();
+  TUndoManager::manager()->add(undo);
+}
+
+//-----------------------------------------------------------------------------
+
+// On the current layer and frame, whatever is selected. On a folder, it is
+// done on the layer that has its timing
+void newDrawing(bool duplicate) {
+  TApp *app     = TApp::instance();
+  TXsheet *xsh  = app->getCurrentXsheet()->getXsheet();
+  const int col = app->getCurrentColumn()->getColumnIndex();
+  const int row = app->getCurrentFrame()->getFrame();
+  if (col < 0 || row < 0) return;
+  TXshColumn *column = xsh->getColumn(col);
+  int target         = col;
+  if (column && column->isAnimationFolder()) target = getTimingLayer(xsh, col);
+  if (target < 0) return;
+  TCellSelection selection;
+  selection.selectCell(row, target);
+  if (duplicate)
+    selection.duplicateFrames();
+  else
+    selection.createBlankDrawings();
+  if (target != col) app->getCurrentColumn()->setColumnIndex(col);
+}
+
+//-----------------------------------------------------------------------------
+
+void newAnimationFolder() {
+  TApp *app    = TApp::instance();
+  TXsheet *xsh = app->getCurrentXsheet()->getXsheet();
+  int row      = std::max(0, app->getCurrentFrame()->getFrame());
+  int col      = getNewColumn(xsh);
 
   std::vector<int> folders;
   for (int c = 0; c < xsh->getColumnCount(); c++)
@@ -824,6 +936,39 @@ public:
 NewFolderLayerCommand newSketchLayerCommand(MI_NewFolderSketchLayer, Sketch);
 NewFolderLayerCommand newLineLayerCommand(MI_NewFolderLineLayer, Line);
 NewFolderLayerCommand newPaintLayerCommand(MI_NewFolderPaintLayer, Paint);
+
+class NewLayerCommand final : public MenuItemHandler {
+  LayerKind m_kind;
+
+public:
+  NewLayerCommand(const char *id, LayerKind kind)
+      : MenuItemHandler(id), m_kind(kind) {}
+  void execute() override { newLayer(m_kind); }
+};
+NewLayerCommand newLineCommand(MI_NewLineLayer, Line);
+NewLayerCommand newPaintCommand(MI_NewPaintLayer, Paint);
+
+class NewDrawingCommand final : public MenuItemHandler {
+  bool m_duplicate;
+
+public:
+  NewDrawingCommand(const char *id, bool duplicate)
+      : MenuItemHandler(id), m_duplicate(duplicate) {}
+  void execute() override { newDrawing(m_duplicate); }
+};
+NewDrawingCommand newDrawingCommand(MI_NewDrawing, false);
+NewDrawingCommand duplicateDrawingCommand(MI_DuplicateDrawing, true);
+
+class ChangeHoldCommand final : public MenuItemHandler {
+  bool m_longer;
+
+public:
+  ChangeHoldCommand(const char *id, bool longer)
+      : MenuItemHandler(id), m_longer(longer) {}
+  void execute() override { changeHold(m_longer); }
+};
+ChangeHoldCommand holdLongerCommand(MI_HoldLonger, true);
+ChangeHoldCommand holdShorterCommand(MI_HoldShorter, false);
 
 class ToggleLooseLayerCommand final : public MenuItemHandler {
 public:

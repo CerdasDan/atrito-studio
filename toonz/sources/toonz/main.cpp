@@ -554,7 +554,8 @@ int main(int argc, char *argv[]) {
   // Must be the last one installed: it wraps the translators above
   Atrito::BrandTranslator brandTranslator(
       {&imageTranslator, &toolTranslator, &colorfxTranslator,
-       &toonzlibTranslator, &tnzcoreTranslator, &translator2, &translator});
+       &toonzlibTranslator, &tnzcoreTranslator, &translator2, &translator},
+      Preferences::instance()->getCurrentLanguage().startsWith("Portugu"));
   a.installTranslator(&brandTranslator);
 
   // Aggiorno la traduzione delle properties di tutti i tools

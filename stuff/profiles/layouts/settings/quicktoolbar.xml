@@ -1,35 +1,24 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <commandbar>
-    <command>MI_NewAnimationFolder</command>
-    <command>MI_NewFolderSketchLayer</command>
-    <command>MI_NewFolderLineLayer</command>
-    <command>MI_NewFolderPaintLayer</command>
-    <command>MI_ToggleVectorLine</command>
-    <command>MI_ToggleLooseLayer</command>
+    <command>MI_NewDrawing</command>
+    <command>MI_DuplicateDrawing</command>
     <separator/>
-    <command>MI_CreateBlankDrawing</command>
-    <command>MI_Duplicate</command>
+    <command>MI_HoldLonger</command>
+    <command>MI_HoldShorter</command>
+    <command>MI_Dup</command>
+    <separator/>
+    <command>MI_Reframe1</command>
+    <command>MI_Reframe2</command>
+    <command>MI_Reframe3</command>
+    <command>MI_StopFrameHold</command>
     <separator/>
     <command>MI_ToggleAutoCreate</command>
     <command>MI_ToggleCreationInHoldCells</command>
     <command>MI_ToggleAutoStretch</command>
     <command>MI_ToggleImplicitHold</command>
     <separator/>
-    <command>MI_NewRasterLevel</command>
-    <command>MI_NewToonzRasterLevel</command>
-    <command>MI_NewVectorLevel</command>
     <command>MI_NewNoteLevel</command>
     <command>MI_NewPegbar</command>
-    <command>MI_NewFolder</command>
-    <separator/>
-    <command>MI_StopFrameHold</command>
-    <separator/>
-    <command>MI_Reframe1</command>
-    <command>MI_Reframe2</command>
-    <command>MI_Reframe3</command>
-    <separator/>
-    <command>MI_Dup</command>
-    <separator/>
     <command>MI_Collapse</command>
     <command>MI_ToggleXsheetBreadcrumbs</command>
     <command>MI_ToggleEditInPlace</command>
