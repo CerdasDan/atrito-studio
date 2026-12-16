@@ -395,6 +395,8 @@ public:
   void drawPaletteColumnHead(QPainter &p, int col);
   void drawSoundTextColumnHead(QPainter &p, int col);
   void drawFolderColumnHead(QPainter &p, int col);
+  void drawTimelineNames(QPainter &p,
+                         const QRect &toBeUpdated);  // Atrito Studio
   void drawPegbarColumnHead(QPainter &p, int col);
   void drawCurrentColumnFocus(QPainter &p, int col);
 

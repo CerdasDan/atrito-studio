@@ -437,7 +437,7 @@ void Preferences::definePreferenceItems() {
   define(viewerZoomCenter, "viewerZoomCenter", QMetaType::Int,
          0);  // Mouse Cursor
   define(CurrentLanguageName, "CurrentLanguageName", QMetaType::QString,
-         "English");
+         QString::fromUtf8("Portugu\xc3\xaas(Brasil)"));
 #ifdef _WIN32
   QString defaultFont("Segoe UI");
 #elif defined Q_OS_MACOS
@@ -601,7 +601,7 @@ void Preferences::definePreferenceItems() {
   define(showKeyframesOnXsheetCellArea, "showKeyframesOnXsheetCellArea",
          QMetaType::Bool, true);
   define(showXsheetCameraColumn, "showXsheetCameraColumn", QMetaType::Bool,
-         true);
+         false);
   define(useArrowKeyToShiftCellSelection, "useArrowKeyToShiftCellSelection",
          QMetaType::Bool, true);
   define(inputCellsWithoutDoubleClickingEnabled,

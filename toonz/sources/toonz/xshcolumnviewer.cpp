@@ -2628,6 +2628,11 @@ void ColumnArea::paintEvent(QPaintEvent *event) {  // AREA
   QPainter p(this);
   p.setClipRect(toBeUpdated);
 
+  if (!m_viewer->orientation()->isVerticalTimeline()) {
+    drawTimelineNames(p, toBeUpdated);
+    return;
+  }
+
   TXsheet *xsh        = m_viewer->getXsheet();
 
   ColumnFan *columnFan = xsh->getColumnFan(m_viewer->orientation());

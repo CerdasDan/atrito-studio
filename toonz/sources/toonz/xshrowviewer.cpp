@@ -927,6 +927,8 @@ void RowArea::drawOnionSkinSelection(QPainter &p) {
 //-----------------------------------------------------------------------------
 
 void RowArea::drawCurrentTimeIndicator(QPainter &p) {
+  // the timeline marks the whole frame
+  if (!m_viewer->orientation()->isVerticalTimeline()) return;
   QPoint frameAdj = m_viewer->getFrameZoomAdjustment();
   int currentRow  = m_viewer->getCurrentRow();
 
@@ -1182,6 +1184,11 @@ void RowArea::paintEvent(QPaintEvent *event) {
 
   p.setClipRect(toBeUpdated);
 
+  if (!m_viewer->orientation()->isVerticalTimeline()) {
+    drawTimelineRuler(p, toBeUpdated);
+    return;
+  }
+
   // fill background
   p.fillRect(toBeUpdated, m_viewer->getBGColor());
 
@@ -1334,7 +1341,9 @@ void RowArea::mousePressEvent(QMouseEvent *event) {
                      .adjusted(0, 0, -frameAdj.x(), -frameAdj.y())
                      .translated(-playRangeHOffset, 0)
                      .contains(mouseInCell) &&
-                 (row == playR0 || row == playR1)) {
+                 (row == playR0 || row == playR1) &&
+                 // the timeline only shows the markers when they are set
+                 (playRangeEnabled || o->isVerticalTimeline())) {
         if (!playRangeEnabled) XsheetGUI::setPlayRange(playR0, playR1, step);
         setDragTool(XsheetGUI::DragTool::makePlayRangeModifierTool(m_viewer));
       } else {

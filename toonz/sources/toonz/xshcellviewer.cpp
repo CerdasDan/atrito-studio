@@ -1962,6 +1962,8 @@ void CellArea::drawLockedDottedLine(QPainter &p, bool isLocked, bool isStart,
 
 void CellArea::drawCurrentTimeIndicator(QPainter &p, const QPoint &xy,
                                         bool isFolded) {
+  // the timeline marks the whole frame
+  if (!m_viewer->orientation()->isVerticalTimeline()) return;
   QPoint frameAdj = m_viewer->getFrameZoomAdjustment();
   QRect cell      = m_viewer->orientation()
                    ->rect(PredefinedRect::CELL)
@@ -3810,6 +3812,11 @@ void CellArea::paintEvent(QPaintEvent *event) {
   QPainter p(this);
   p.setClipRect(toBeUpdated);
 
+  if (!m_viewer->orientation()->isVerticalTimeline()) {
+    drawTimeline(p, toBeUpdated);
+    return;
+  }
+
   p.fillRect(toBeUpdated, QBrush(m_viewer->getEmptyCellColor()));
 
   drawCells(p, toBeUpdated);
@@ -3997,6 +4004,7 @@ bool hasNonEmptyCell(TSelection *selection) {
 }
 
 void CellArea::mousePressEvent(QMouseEvent *event) {
+  XsheetViewer::RowLayerScope rowLayers(m_viewer, event->pos());
   const Orientation *o = m_viewer->orientation();
 
   m_viewer->setQtModifiers(event->modifiers());
@@ -4366,6 +4374,7 @@ bool CellArea::isOverLoopFrameMarker(int row, int col, QPoint mouseInCell,
 }
 
 void CellArea::mouseMoveEvent(QMouseEvent *event) {
+  XsheetViewer::RowLayerScope rowLayers(m_viewer);
   const Orientation *o = m_viewer->orientation();
   QPoint frameAdj      = m_viewer->getFrameZoomAdjustment();
 
@@ -4570,17 +4579,19 @@ void CellArea::mouseMoveEvent(QMouseEvent *event) {
 //-----------------------------------------------------------------------------
 
 void CellArea::mouseReleaseEvent(QMouseEvent *event) {
+  XsheetViewer::RowLayerScope rowLayers(m_viewer);
   m_viewer->setQtModifiers(Qt::KeyboardModifiers());
-  m_isMousePressed = false;
   m_viewer->stopAutoPan();
   m_isPanning = false;
   m_viewer->dragToolRelease(event);
+  m_isMousePressed = false;
   m_dragBeginEase = m_dragEndEase = m_dragKeyframe = false;
 }
 
 //-----------------------------------------------------------------------------
 
 void CellArea::mouseDoubleClickEvent(QMouseEvent *event) {
+  XsheetViewer::RowLayerScope rowLayers(m_viewer, event->pos());
   const Orientation *o = m_viewer->orientation();
   TPoint pos(event->pos().x(), event->pos().y());
   CellPosition cellPosition = m_viewer->xyToPosition(event->pos());
@@ -4657,6 +4668,7 @@ void CellArea::mouseDoubleClickEvent(QMouseEvent *event) {
 //-----------------------------------------------------------------------------
 
 void CellArea::contextMenuEvent(QContextMenuEvent *event) {
+  XsheetViewer::RowLayerScope rowLayers(m_viewer, event->pos());
   const Orientation *o = m_viewer->orientation();
   TPoint pos(event->pos().x(), event->pos().y());
   CellPosition cellPosition = m_viewer->xyToPosition(event->pos());

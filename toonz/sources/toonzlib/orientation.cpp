@@ -99,12 +99,12 @@ public:
 
 class LeftToRightOrientation : public Orientation {
   const int CELL_WIDTH           = 50;
-  int BASE_CELL_HEIGHT           = 24;
+  int BASE_CELL_HEIGHT           = 30;
   const int CELL_DRAG_HEIGHT     = 7;
   const int EXTENDER_WIDTH       = 8;
   const int EXTENDER_HEIGHT      = 12;
   const int SOUND_PREVIEW_HEIGHT = 6;
-  const int FRAME_HEADER_HEIGHT  = 50;
+  const int FRAME_HEADER_HEIGHT  = 30;
   const int ONION_X = 0, ONION_Y = 0;
   const int ONION_SIZE         = 19;
   const int ONION_DOT_SIZE     = 8;
@@ -112,17 +112,17 @@ class LeftToRightOrientation : public Orientation {
   int BASE_ICON_WIDTH          = 20;
   int BASE_ICON_HEIGHT         = 20;
   int BASE_ICON_OFFSET         = BASE_ICON_WIDTH;
-  int BASE_ICONS_WIDTH         = BASE_ICON_OFFSET * 4;  // 88
-  const int THUMBNAIL_WIDTH    = 43;
-  const int LAYER_NUMBER_WIDTH = 20;
-  const int LAYER_NAME_WIDTH   = 150;
+  int BASE_ICONS_WIDTH         = 0;  // the buttons are in the Layers panel
+  const int THUMBNAIL_WIDTH    = 30;
+  const int LAYER_NUMBER_WIDTH = 0;
+  const int LAYER_NAME_WIDTH   = 116;
   int BASE_LAYER_HEADER_WIDTH =
       BASE_ICONS_WIDTH + THUMBNAIL_WIDTH + LAYER_NUMBER_WIDTH + LAYER_NAME_WIDTH;
   const int FOLDED_LAYER_HEADER_HEIGHT = 8;
   int BASE_FOLDED_LAYER_HEADER_WIDTH  = BASE_LAYER_HEADER_WIDTH;
   const int TRACKLEN                   = 60;
   const int SHIFTTRACE_DOT_OFFSET      = 5;
-  const int LAYER_HEADER_PANEL_HEIGHT  = 20;
+  const int LAYER_HEADER_PANEL_HEIGHT  = 0;
   const int LAYER_FOOTER_PANEL_HEIGHT  = 16;
   int BASE_CAMERA_CELL_HEIGHT          = BASE_CELL_HEIGHT;
 
@@ -1051,6 +1051,36 @@ TopToBottomOrientation::TopToBottomOrientation() {
   addRect(PredefinedRect::FOOTER_NOTE_AREA, noteArea);
   addRect(PredefinedRect::FOOTER_NOTE_OBJ_AREA, noteArea.adjusted(1, 0, 0, 0));
 
+  // Atrito Studio: the timeline only has names and drawings. Eye, lock and the
+  // other options of a layer are in the Layers panel, and the onion skin marks
+  // take the bottom of the ruler.
+  for (PredefinedRect which :
+       {PredefinedRect::PANEL_EYE, PredefinedRect::PANEL_PREVIEW_LAYER,
+        PredefinedRect::PANEL_LOCK, PredefinedRect::PANEL_LAYER_NAME,
+        PredefinedRect::EYE_AREA, PredefinedRect::EYE,
+        PredefinedRect::PREVIEW_LAYER_AREA, PredefinedRect::PREVIEW_LAYER,
+        PredefinedRect::UNIFIEDVIEW_LAYER_AREA,
+        PredefinedRect::UNIFIEDVIEW_LAYER, PredefinedRect::LOCK_AREA,
+        PredefinedRect::LOCK, PredefinedRect::CAMERA_LOCK_AREA,
+        PredefinedRect::CAMERA_LOCK, PredefinedRect::CONFIG_AREA,
+        PredefinedRect::CONFIG, PredefinedRect::CAMERA_CONFIG_AREA,
+        PredefinedRect::CAMERA_CONFIG, PredefinedRect::BUTTONS_AREA,
+        PredefinedRect::FILTER_COLOR, PredefinedRect::CLIPPING_MASK_AREA,
+        PredefinedRect::PEGBAR_NAME, PredefinedRect::PARENT_HANDLE_NAME,
+        PredefinedRect::ONION, PredefinedRect::ONION_DOT_FIXED,
+        PredefinedRect::ONION_FIXED_DOT_AREA})
+    addRect(which, QRect());
+  QRect onionArea(0, 21, CELL_WIDTH, 7);
+  addRect(PredefinedRect::ONION_AREA, onionArea);
+  addRect(PredefinedRect::ONION_DOT_AREA, onionArea);
+  addRect(PredefinedRect::ONION_DOT,
+          QRect((CELL_WIDTH - 6) / 2, onionArea.top(), 6, 6));
+  addRect(PredefinedRect::SHIFTTRACE_DOT_AREA, QRect(0, 16, CELL_WIDTH, 12));
+  addRect(PredefinedRect::SHIFTTRACE_DOT,
+          QRect((CELL_WIDTH - SHIFTTRACE_DOT_SIZE) / 2, 16, SHIFTTRACE_DOT_SIZE,
+                SHIFTTRACE_DOT_SIZE));
+  addRect(PredefinedRect::PLAY_RANGE, QRect(0, 0, CELL_WIDTH, PLAY_MARKER_SIZE));
+
   //
   // Lines
   //
@@ -1310,19 +1340,11 @@ LeftToRightOrientation::LeftToRightOrientation(QString layout) {
   //  if (!Preferences::instance()->isShowDragBarsEnabled()) {
   if (layout == QString("NoDragCompact")) {
     addDimension(PredefinedDimension::INDEX, 2);
-    CELL_HEIGHT -= 4;
-    CAMERA_CELL_HEIGHT -= 4;
   } else if (layout == QString("NoDragMinimum")) {
     addDimension(PredefinedDimension::INDEX, 3);
-    CELL_HEIGHT -= CELL_DRAG_HEIGHT;
-    CAMERA_CELL_HEIGHT -= CELL_DRAG_HEIGHT;
     ICON_WIDTH -= 1;
     ICON_HEIGHT -= 1;
     ICON_OFFSET = ICON_WIDTH;
-    ICONS_WIDTH = ICON_OFFSET * 4;
-    LAYER_HEADER_WIDTH =
-        ICONS_WIDTH + THUMBNAIL_WIDTH + LAYER_NUMBER_WIDTH + LAYER_NAME_WIDTH + 4;
-    FOLDED_LAYER_HEADER_WIDTH = LAYER_HEADER_WIDTH;
   } else
     addDimension(PredefinedDimension::INDEX, 1);
 
@@ -1524,7 +1546,7 @@ LeftToRightOrientation::LeftToRightOrientation(QString layout) {
                         (thumbnailArea.width() / 2) - (27 / 2), 0));
 
   addRect(PredefinedRect::FOLDER_INDICATOR_AREA,
-      QRect(ICONS_WIDTH + 1, 0, ICON_WIDTH/3, CELL_HEIGHT));
+      QRect(ICONS_WIDTH + 1, 0, 12, CELL_HEIGHT));
   addRect(PredefinedRect::FOLDER_TOGGLE_ICON,
           QRect(thumbnailArea.topLeft(), QSize(27, thumbnailArea.height()))
               .adjusted((thumbnailArea.width() / 2) - (27 / 2), 0,
@@ -1641,7 +1663,7 @@ LeftToRightOrientation::LeftToRightOrientation(QString layout) {
                QBoxLayout::Direction::LeftToRight);
   addDimension(PredefinedDimension::CENTER_ALIGN, Qt::AlignVCenter);
   addDimension(PredefinedDimension::CAMERA_LAYER, CAMERA_CELL_HEIGHT);
-  addDimension(PredefinedDimension::SCALE_THRESHOLD, 50);
+  addDimension(PredefinedDimension::SCALE_THRESHOLD, 0);
   addDimension(PredefinedDimension::FRAME_AREA_EXPANSION, 0);  // not used
 
   //
@@ -1706,14 +1728,14 @@ LeftToRightOrientation::LeftToRightOrientation(QString layout) {
   playFrom.lineTo(QPointF(PLAY_MARKER_SIZE, 0));
   playFrom.lineTo(QPointF(0, PLAY_MARKER_SIZE));
   playFrom.lineTo(QPointF(0, 0));
-  playFrom.translate(1, PLAY_RANGE_Y);
+  playFrom.translate(1, 0);
   addPath(PredefinedPath::BEGIN_PLAY_RANGE, playFrom);
 
   QPainterPath playTo(QPointF(0, 0));
   playTo.lineTo(QPointF(-PLAY_MARKER_SIZE, 0));
   playTo.lineTo(QPointF(0, PLAY_MARKER_SIZE));
   playTo.lineTo(QPointF(0, 0));
-  playTo.translate(CELL_WIDTH - 2, PLAY_RANGE_Y);
+  playTo.translate(CELL_WIDTH - 2, 0);
   addPath(PredefinedPath::END_PLAY_RANGE, playTo);
 
   QPainterPath track(QPointF(0, 0));

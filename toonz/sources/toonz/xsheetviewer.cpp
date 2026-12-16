@@ -1,6 +1,7 @@
 
 
 #include "xsheetviewer.h"
+#include "atritotimeline.h"
 #include "sceneviewerevents.h"
 #include "tapp.h"
 #include "floatingpanelcommand.h"
@@ -256,7 +257,11 @@ XsheetViewer::XsheetViewer(QWidget *parent, Qt::WindowFlags flags)
     , m_frameZoomFactor(100)
     , m_ctrlSelectRef(CellPosition(0, 0))
     , m_xsheetBodyOffset(0)
-    , m_timelineBodyOffset(0) {
+    , m_timelineBodyOffset(0)
+    , m_timelineBar(nullptr)
+    , m_timelineCorner(nullptr)
+    , m_rowLayers(false)
+    , m_lockedLayer(-1) {
   m_xsheetLayout = Preferences::instance()->getLoadedXsheetLayout();
 
   setFocusPolicy(Qt::StrongFocus);
@@ -310,6 +315,11 @@ XsheetViewer::XsheetViewer(QWidget *parent, Qt::WindowFlags flags)
   m_columnScrollArea->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
 
   m_layerFooterPanel = new LayerFooterPanel(this, this);
+
+  m_timelineBar    = new TimelineBar(this);
+  m_timelineCorner = new QWidget(this);
+  m_timelineCorner->setObjectName("TimelineCorner");
+  m_timelineCorner->setAttribute(Qt::WA_StyledBackground);
 
   m_frameScroller.setFrameScrollArea(m_cellScrollArea);
   connect(&m_frameScroller, &Spreadsheet::FrameScroller::prepareToScrollOffset,
@@ -438,7 +448,15 @@ void XsheetViewer::positionSections() {
   NumberRange bodyLayer(headerLayer.to(), allLayer.to());
   NumberRange bodyFrame(headerFrame.to(), allFrame.to());
 
-  if (Preferences::instance()->isShowQuickToolbarEnabled()) {
+  m_timelineBar->setVisible(!o->isVerticalTimeline());
+  m_timelineCorner->setVisible(!o->isVerticalTimeline());
+  if (!o->isVerticalTimeline()) {
+    m_timelineBar->setGeometry(0, 0, geometry().width(), TimelineBar::Height);
+    headerLayer = headerLayer.adjusted(TimelineBar::Height, TimelineBar::Height);
+    bodyLayer   = bodyLayer.adjusted(TimelineBar::Height, 0);
+    m_toolbar->showToolbar(false);
+    m_toolbarScrollArea->setGeometry(0, 0, 0, 0);
+  } else if (Preferences::instance()->isShowQuickToolbarEnabled()) {
     m_toolbar->showToolbar(true);
     int w = geometry().width();
     m_toolbarScrollArea->setGeometry(0, 0, w, XsheetGUI::TOOLBAR_HEIGHT);
@@ -501,6 +519,12 @@ void XsheetViewer::positionSections() {
   }
 
   m_layerFooterPanel->showOrHide(o);
+  if (!o->isVerticalTimeline()) {
+    // zoom with ctrl + wheel
+    m_layerFooterPanel->hide();
+    m_timelineCorner->setGeometry(o->frameLayerRect(headerFrame, headerLayer));
+    m_timelineCorner->raise();
+  }
 }
 
 void XsheetViewer::disconnectScrollBars() {
@@ -774,6 +798,7 @@ void XsheetViewer::timerEvent(QTimerEvent *) {
   if (!m_dragTool) return;
   QMouseEvent mouseEvent(QEvent::MouseMove, m_lastAutoPanPos - m_autoPanSpeed,
                          Qt::NoButton, Qt::MouseButtons(), m_qtModifiers);
+  RowLayerScope rowLayers(this);
   m_dragTool->onDrag(&mouseEvent);
   m_lastAutoPanPos += m_autoPanSpeed;
 }
@@ -782,6 +807,7 @@ void XsheetViewer::timerEvent(QTimerEvent *) {
 
 // adjust sizes after scrolling event
 bool XsheetViewer::refreshContentSize(int dx, int dy) {
+  updateMergedLayers();
   QSize viewportSize = m_cellScrollArea->viewport()->size();
   QPoint offset      = m_cellArea->pos();
   offset             = QPoint(std::min(0, offset.x() - dx),
@@ -841,6 +867,7 @@ bool XsheetViewer::refreshContentSize(int dx, int dy) {
 
 // call when in doubt
 void XsheetViewer::updateAreeSize() {
+  updateMergedLayers();
   const Orientation *o = orientation();
   QRect viewArea(QPoint(0, 0), m_cellScrollArea->geometry()
                                    .adjusted(0, 0, -XsheetGUI::SCROLLBAR_WIDTH,
@@ -934,6 +961,12 @@ CellPosition XsheetViewer::xyToPosition(const QPoint &point) const {
     int colsBelow = ((point.y() - colAreaHeight) / o->cellHeight()) + 1;
     resultCP.setLayer(-colsBelow);
   }
+  if (m_rowLayers) {
+    if (m_lockedLayer >= 0)
+      resultCP.setLayer(m_lockedLayer);
+    else if (!m_cellArea->isMousePressed())
+      resultCP.setLayer(getRowLayer(resultCP.layer()));
+  }
   return resultCP;
 }
 CellPosition XsheetViewer::xyToPosition(const TPoint &point) const {
@@ -941,6 +974,27 @@ CellPosition XsheetViewer::xyToPosition(const TPoint &point) const {
 }
 CellPosition XsheetViewer::xyToPosition(const TPointD &point) const {
   return xyToPosition(QPoint((int)point.x, (int)point.y));
+}
+
+//-----------------------------------------------------------------------------
+
+XsheetViewer::RowLayerScope::RowLayerScope(XsheetViewer *viewer)
+    : m_viewer(viewer) {
+  viewer->m_rowLayers = !viewer->orientation()->isVerticalTimeline();
+  if (!viewer->m_cellArea->isMousePressed() && !viewer->m_dragTool)
+    viewer->m_lockedLayer = -1;
+}
+
+XsheetViewer::RowLayerScope::RowLayerScope(XsheetViewer *viewer,
+                                           const QPoint &pressPos)
+    : m_viewer(viewer) {
+  viewer->m_rowLayers   = false;
+  viewer->m_lockedLayer = -1;
+  if (viewer->orientation()->isVerticalTimeline()) return;
+  const int col   = viewer->xyToPosition(pressPos).layer();
+  const int layer = viewer->getRowLayer(col);
+  if (layer != col) viewer->m_lockedLayer = layer;
+  viewer->m_rowLayers = true;
 }
 
 //-----------------------------------------------------------------------------
@@ -1956,6 +2010,7 @@ void XsheetViewer::changeWindowTitle() {
             ((c1 - c0 + 1 == 1) ? tr(" column") : tr(" columns"));
   }
   TApp::instance()->setStatusBarFrameInfo("|   " + name);
+  if (!orientation()->isVerticalTimeline()) name = QObject::tr("Linha do tempo");
   parentWidget()->setWindowTitle(name);
 }
 

@@ -321,3 +321,25 @@ XsheetViewer {
   qproperty-TimelineLockButtonOffImage: url('../Medium/imgs/white/transparent.svg');
   qproperty-TimelineConfigButtonImage: url('../Medium/imgs/white/timeline_config.svg');
 }
+
+// Linha do tempo: o canto vazio entre os nomes e a régua
+#TimelineCorner {
+  background-color: #000000;
+  border: 0;
+  border-right: 2 solid #ffffff;
+  border-bottom: 2 solid #ffffff;
+}
+
+#TimelineFrame {
+  background-color: transparent;
+  color: @ink;
+}
+
+#TimelineRate {
+  background-color: transparent;
+  border: 0;
+  color: @ink;
+  &:hover {
+    text-decoration: underline;
+  }
+}

@@ -1,4 +1,5 @@
 #include "layerspanel.h"
+#include "atritowidgets.h"
 
 // Tnz6 includes
 #include "animationfolder.h"
@@ -63,15 +64,8 @@ TXsheet *currentXsheet() {
   return TApp::instance()->getCurrentXsheet()->getXsheet();
 }
 
-// Black on white, or the other way round
-QColor inkColor() {
-  return Preferences::instance()->getIconTheme() ? Qt::black : Qt::white;
-}
-QColor paperColor() {
-  const bool dark = !Preferences::instance()->getIconTheme();
-  if (isOneBitTheme()) return dark ? Qt::black : Qt::white;
-  return dark ? QColor(56, 56, 56) : QColor(224, 224, 224);
-}
+using Atrito::inkColor;
+using Atrito::paperColor;
 
 QString layerName(TXsheet *xsh, int col) {
   return QString::fromStdString(

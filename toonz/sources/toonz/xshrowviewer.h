@@ -85,6 +85,8 @@ class RowArea final : public QWidget {
 
   // returns true if the frame area can have extra space
   bool checkExpandFrameArea();
+  void drawTimelineRuler(QPainter &p,
+                         const QRect &toBeUpdated);  // Atrito Studio
   void drawRows(QPainter &p, int r0, int r1);
   void drawPlayRangeBackground(QPainter &p, int r0, int r1);
   void drawPlayRange(QPainter &p, int r0, int r1);

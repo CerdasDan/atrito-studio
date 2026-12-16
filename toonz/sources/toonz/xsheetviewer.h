@@ -184,6 +184,8 @@ protected:
 //! Note: some refactoring is needed. XsheetViewer is going to derive from
 //! SpreadsheetViewer.
 
+class TimelineBar;
+
 class XsheetViewer final : public QFrame, public SaveLoadQSettings {
   Q_OBJECT
 
@@ -673,6 +675,12 @@ class XsheetViewer final : public QFrame, public SaveLoadQSettings {
   int m_xsheetBodyOffset;
   int m_timelineBodyOffset;
 
+  // Atrito Studio
+  TimelineBar *m_timelineBar;
+  QWidget *m_timelineCorner;
+  bool m_rowLayers;  // the positions in the row of a folder are its layer's
+  int m_lockedLayer;
+
 public:
   enum FrameDisplayStyle { Frame = 0, SecAndFrame, SixSecSheet, ThreeSecSheet };
 
@@ -762,6 +770,22 @@ public:
   void flipOrientation();
 
   CellPosition xyToPosition(const QPoint &point) const;
+
+  //! Atrito Studio: in the timeline, the row of an animation folder stands for
+  //! its layers. Inside this scope, xyToPosition() returns the layer; and the
+  //! operation started at \b pressPos stays on it.
+  class RowLayerScope {
+    XsheetViewer *m_viewer;
+
+  public:
+    RowLayerScope(XsheetViewer *viewer);
+    RowLayerScope(XsheetViewer *viewer, const QPoint &pressPos);
+    ~RowLayerScope() { m_viewer->m_rowLayers = false; }
+  };
+  //! The layer the row of column \b col stands for
+  int getRowLayer(int col) const;
+  void updateMergedLayers();
+
   CellPosition xyToPosition(const TPoint &point) const;
   CellPosition xyToPosition(const TPointD &point) const;
   QPoint positionToXY(const CellPosition &pos) const;

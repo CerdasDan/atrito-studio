@@ -118,6 +118,7 @@ class CellArea final : public QWidget {
   QPoint m_keyHighlight;
   QPoint m_loopFrameMarkerHighlight;
 
+  void drawTimeline(QPainter &p, const QRect &toBeUpdated);  // Atrito Studio
   void drawCells(QPainter &p, const QRect toBeUpdated);
   void drawNonEmptyBackground(QPainter &p) const;
   void drawFoldedColumns(QPainter &p, int layerAxis,
@@ -179,6 +180,8 @@ class CellArea final : public QWidget {
                              QPoint frameAdj);
 
 public:
+  bool isMousePressed() const { return m_isMousePressed; }
+
   CellArea(XsheetViewer *parent, Qt::WindowFlags flags = Qt::WindowFlags());
   ~CellArea();
 
