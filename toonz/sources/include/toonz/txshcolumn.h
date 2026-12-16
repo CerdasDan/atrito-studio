@@ -94,7 +94,8 @@ protected:
     // Atrito Studio. Spare bits of the status word, which Tahoma2D reads and
     // writes back untouched: scenes stay readable by both programs.
     eLooseInFolder   = 0x10000,
-    eAnimationFolder = 0x20000
+    eAnimationFolder = 0x20000,
+    eOutOfVideo      = 0x40000
   };
 
   TRaster32P m_icon;
@@ -309,6 +310,10 @@ Set column color tag to \b colorTag.
   void setAnimationFolder(bool on);
   bool isLooseInFolder() const;
   void setLooseInFolder(bool on);
+  //! A layer that is seen while drawing, but never rendered: a sketch. Its
+  //! visibility buttons work as usual; isPreviewVisible(false) is their state
+  bool isOutOfVideo() const;
+  void setOutOfVideo(bool on);
   //! The animation folder directly containing this column, if any
   TXshColumn *getAnimationFolder() const;
   bool followsAnimationFolder() const {

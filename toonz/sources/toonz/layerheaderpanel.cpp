@@ -95,7 +95,7 @@ void LayerHeaderPanel::toggleColumnVisibility(int visibilityFlag) {
         TXshColumn *column = xsh->getColumn(col);
 
         if (visibilityFlag == ToggleAllPreviewVisible) {
-          column->setPreviewVisible(!column->isPreviewVisible());
+          column->setPreviewVisible(!column->isPreviewVisible(false));
         } else if (visibilityFlag == ToggleAllTransparency) {
           column->setCamstandVisible(!column->isCamstandVisible());
           if (column->getSoundColumn()) sound_changed = true;

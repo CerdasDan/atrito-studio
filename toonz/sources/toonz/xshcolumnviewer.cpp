@@ -1546,12 +1546,33 @@ void ColumnArea::DrawHeader::drawColumnName() const {
     boldFont.setBold(true);
     p.setFont(boldFont);
     text += QString("  (%1)").arg(count);
+
+    // a folder, beside the name
+    if (!o->isVerticalTimeline()) {
+      int x = columnName.left() + leftadj + 1;
+      int y = columnName.center().y() - 5;
+      QPainterPath folder;
+      folder.moveTo(x, y);
+      folder.lineTo(x + 5, y);
+      folder.lineTo(x + 7, y + 2);
+      folder.lineTo(x + 14, y + 2);
+      folder.lineTo(x + 14, y + 11);
+      folder.lineTo(x, y + 11);
+      folder.closeSubpath();
+      p.fillPath(folder, p.pen().color());
+      leftadj += 20;
+    }
   } else if (column && AnimationFolder::isLoose(xsh, col))
     text += ", " + QObject::tr("solta");
+  if (column && column->isOutOfVideo()) {
+    QFont italicFont = font;
+    italicFont.setItalic(true);
+    p.setFont(italicFont);
+  }
 
   p.drawText(columnName.adjusted(leftadj, vertAdj, rightadj, vertAdj),
              Qt::AlignLeft | valign | Qt::TextSingleLine, text);
-  if (animation) p.setFont(font);
+  p.setFont(font);
 }
 
 void ColumnArea::DrawHeader::drawThumbnail(QPixmap &iconPixmap) const {
@@ -3241,9 +3262,10 @@ void ColumnArea::onPreferenceChanged(const QString &prefName) {
           continue;
 
         // Both on/off, don't do anything
-        if (column->isPreviewVisible() == column->isCamstandVisible()) continue;
+        if (column->isPreviewVisible(false) == column->isCamstandVisible(false))
+          continue;
 
-        column->setPreviewVisible(column->isCamstandVisible());
+        column->setPreviewVisible(column->isCamstandVisible(false));
         if (column->getSoundColumn()) isSoundColumn = true;
       }
 
@@ -4014,7 +4036,7 @@ void ColumnArea::mouseReleaseEvent(QMouseEvent *event) {
         TXshColumn *column = xsh->getColumn(col);
         if (!xsh->isColumnEmpty(col) && !column->getPaletteColumn() &&
             !column->getSoundTextColumn() && !column->getPegbarColumn()) {
-          column->setPreviewVisible(!column->isPreviewVisible());
+          column->setPreviewVisible(!column->isPreviewVisible(false));
         }
       }
     } else if (m_doOnRelease == ToggleAllTransparency) {
@@ -4297,6 +4319,8 @@ void ColumnArea::contextMenuEvent(QContextMenuEvent *event) {
         if (!xsh->isFolderColumn(m_menuCol))
           menu.addAction(cmdManager->getAction(MI_ToggleLooseLayer));
       }
+      if (column && column->getLevelColumn())
+        menu.addAction(cmdManager->getAction(MI_ToggleOutOfVideo));
       if (!o->isVerticalTimeline()) {
         menu.addSeparator();
         menu.addAction(cmdManager->getAction(MI_RemoveEmptyColumns));

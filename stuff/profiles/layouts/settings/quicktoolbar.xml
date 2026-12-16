@@ -6,6 +6,9 @@
     <command>MI_NewFolderPaintLayer</command>
     <command>MI_ToggleLooseLayer</command>
     <separator/>
+    <command>MI_CreateBlankDrawing</command>
+    <command>MI_Duplicate</command>
+    <separator/>
     <command>MI_ToggleAutoCreate</command>
     <command>MI_ToggleCreationInHoldCells</command>
     <command>MI_ToggleAutoStretch</command>
@@ -18,8 +21,6 @@
     <command>MI_NewPegbar</command>
     <command>MI_NewFolder</command>
     <separator/>
-    <command>MI_CreateBlankDrawing</command>
-    <command>MI_Duplicate</command>
     <command>MI_StopFrameHold</command>
     <separator/>
     <command>MI_Reframe1</command>

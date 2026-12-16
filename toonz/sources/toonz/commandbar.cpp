@@ -132,13 +132,15 @@ void CommandBar::fillToolbar(CommandBar *toolbar, CommandBarType barType,
               CommandManager::instance()->getAction(cmdStr.c_str());
           if (action) toolbar->addAction(action);
 
-          // Animation folder buttons say what they do
+          // The main animation buttons say what they do
           static const std::map<std::string, const char *> labels = {
               {MI_NewAnimationFolder, QT_TR_NOOP("Pasta")},
               {MI_NewFolderSketchLayer, QT_TR_NOOP("Esboço")},
               {MI_NewFolderLineLayer, QT_TR_NOOP("Linha")},
               {MI_NewFolderPaintLayer, QT_TR_NOOP("Cor")},
-              {MI_ToggleLooseLayer, QT_TR_NOOP("Soltar")}};
+              {MI_ToggleLooseLayer, QT_TR_NOOP("Soltar")},
+              {MI_CreateBlankDrawing, QT_TR_NOOP("Desenho novo")},
+              {MI_Duplicate, QT_TR_NOOP("Duplicar")}};
           auto label = labels.find(cmdStr);
           if (action && label != labels.end()) {
             action->setIconText(tr(label->second));

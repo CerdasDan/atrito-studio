@@ -1438,6 +1438,8 @@ void CellArea::drawCells(QPainter &p, const QRect toBeUpdated) {
         showLevelName = (isSoundColumn || isPaletteColumn ||
                          isSoundTextColumn || isFolderColumn ||
                          isPegbarColumn || !checkContainsSingleLevel(column));
+      // the layers of an animation folder only need the number (Atrito Studio)
+      if (column && column->getAnimationFolder()) showLevelName = false;
     }
     // check if the column is reference
     bool isReference = true;

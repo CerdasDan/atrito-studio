@@ -824,7 +824,8 @@ int TXshColumn::getColorFilterId() const {
 //-----------------------------------------------------------------------------
 
 bool TXshColumn::isPreviewVisible(bool checkFolder) const {
-  if (checkFolder && !isParentFolderPreviewVisible()) return false;
+  if (checkFolder && (isOutOfVideo() || !isParentFolderPreviewVisible()))
+    return false;
   return (m_status & ePreviewVisible) == 0;
 }
 
@@ -1068,6 +1069,12 @@ bool TXshColumn::isLooseInFolder() const {
 
 void TXshColumn::setLooseInFolder(bool on) {
   m_status = on ? m_status | eLooseInFolder : m_status & ~eLooseInFolder;
+}
+
+bool TXshColumn::isOutOfVideo() const { return (m_status & eOutOfVideo) != 0; }
+
+void TXshColumn::setOutOfVideo(bool on) {
+  m_status = on ? m_status | eOutOfVideo : m_status & ~eOutOfVideo;
 }
 
 TXshColumn *TXshColumn::getAnimationFolder() const {

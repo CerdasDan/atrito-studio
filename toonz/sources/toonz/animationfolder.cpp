@@ -36,8 +36,11 @@
 #include "tundo.h"
 
 // Qt includes
+#include <QApplication>
 #include <QTimer>
 
+#include <algorithm>
+#include <map>
 #include <set>
 
 //=============================================================================
@@ -163,7 +166,16 @@ void renumber(TXshSimpleLevel *sl, const std::vector<TFrameId> &oldFids,
   TXsheet *xsh = TApp::instance()->getCurrentScene()->getScene()->getTopXsheet();
   std::vector<TXshChildLevel *> childLevels;
   ToolUtils::doUpdateXSheet(sl, oldFids, newFids, xsh, childLevels);
-  sl->renumber(newFids);
+  // the level wants the new numbers in the order its frames are now
+  std::map<TFrameId, TFrameId> table;
+  for (size_t i = 0; i < oldFids.size(); i++) table[oldFids[i]] = newFids[i];
+  std::vector<TFrameId> fids;
+  sl->getFids(fids);
+  for (TFrameId &fid : fids) {
+    auto it = table.find(fid);
+    if (it != table.end()) fid = it->second;
+  }
+  sl->renumber(fids);
 }
 
 //-----------------------------------------------------------------------------
@@ -241,10 +253,12 @@ public:
 
 // Prepares the change that gives a layer the timing of the leader. The frames
 // the level is missing are to be created: copies, for the duplicated ones, and
-// blanks. False when it cannot be done without touching other drawings.
+// blanks. The leader had oldFids, which are now newFids, plus addedFids.
+// False when the layer cannot follow.
 bool makeFollow(TXsheet *xsh, int col, const std::vector<TXshCell> &leader,
                 const std::vector<TFrameId> &oldFids,
                 const std::vector<TFrameId> &newFids,
+                const std::set<TFrameId> &addedFids,
                 const std::vector<std::pair<TFrameId, TFrameId>> &duplicates,
                 LayerChange &change) {
   TXshColumn *column  = xsh->getColumn(col);
@@ -257,15 +271,24 @@ bool makeFollow(TXsheet *xsh, int col, const std::vector<TXshCell> &leader,
     return false;
   change.m_level = sl;
 
-  // Renumbering, when the operation inserted a drawing among the others
+  // Renumbering, when the operation inserted a drawing among the others.
+  // Drawings only this level has, usually left there by deleted cells, give
+  // their number up if it is needed, and go to the end.
   sl->getFids(change.m_oldFids);
   change.m_newFids = change.m_oldFids;
-  for (TFrameId &fid : change.m_newFids)
-    for (size_t i = 0; i < oldFids.size() && i < newFids.size(); i++)
-      if (oldFids[i] == fid) {
-        fid = newFids[i];
-        break;
-      }
+  std::set<TFrameId> taken(newFids.begin(), newFids.end());
+  taken.insert(addedFids.begin(), addedFids.end());
+  int last = 0;
+  for (const TFrameId &fid : change.m_oldFids)
+    last = std::max(last, fid.getNumber());
+  for (const TFrameId &fid : taken) last = std::max(last, fid.getNumber());
+  for (TFrameId &fid : change.m_newFids) {
+    auto it = std::find(oldFids.begin(), oldFids.end(), fid);
+    if (it != oldFids.end())
+      fid = newFids[it - oldFids.begin()];
+    else if (taken.count(fid))
+      fid = TFrameId(++last);
+  }
   std::set<TFrameId> fids(change.m_newFids.begin(), change.m_newFids.end());
   if (fids.size() != change.m_newFids.size()) return false;
 
@@ -347,6 +370,8 @@ void AnimationFolderSync::onTimeout() {
       m_xsheet == TApp::instance()->getCurrentXsheet()->getXsheet())
     sync();
   m_duplicates.clear();
+  // Used up: must not be taken for the renumbering of a later operation
+  if (QApplication::mouseButtons() == Qt::NoButton) TTool::m_newFids.clear();
   takeSnapshot();
   m_running = false;
 }
@@ -406,8 +431,13 @@ void AnimationFolderSync::sync() {
     // The drawings of the leader may have new numbers
     std::vector<TFrameId> oldFids, newFids, levelFids;
     oldLevel->getFids(levelFids);
-    if (TTool::m_isLevelRenumbererd && TTool::m_oldFids == before.m_levelFids &&
-        TTool::m_newFids.size() == TTool::m_oldFids.size()) {
+    // (TTool::m_isLevelRenumbererd was already reset by some tools)
+    if (!TTool::m_newFids.empty() && TTool::m_oldFids == before.m_levelFids &&
+        TTool::m_newFids.size() == TTool::m_oldFids.size() &&
+        std::all_of(TTool::m_newFids.begin(), TTool::m_newFids.end(),
+                    [oldLevel](const TFrameId &fid) {
+                      return oldLevel->isFid(fid);
+                    })) {
       oldFids = TTool::m_oldFids;
       newFids = TTool::m_newFids;
     } else {
@@ -418,7 +448,10 @@ void AnimationFolderSync::sync() {
           lost = true;
       // Renumbered in some other way: nobody can tell which one is which
       if (lost) continue;
+      oldFids = newFids = before.m_levelFids;
     }
+    std::set<TFrameId> addedFids(levelFids.begin(), levelFids.end());
+    for (const TFrameId &fid : newFids) addedFids.erase(fid);
 
     for (int i : layers) {
       TXshColumn *column = xsh->getColumn(i);
@@ -429,7 +462,8 @@ void AnimationFolderSync::sync() {
       TXshSimpleLevel *sl = getLevel(getCells(column));
       if (!sl || sl == oldLevel) continue;
       LayerChange change;
-      if (makeFollow(xsh, i, now, oldFids, newFids, m_duplicates, change))
+      if (makeFollow(xsh, i, now, oldFids, newFids, addedFids, m_duplicates,
+                     change))
         changes.push_back(change);
     }
   }
@@ -554,7 +588,7 @@ NewLayer createLayer(LayerKind kind, const QString &name, int folderId,
   }
   column->setFolderIdStack(folders);
   // The sketch guides the drawing, but is not in the final video
-  if (kind == Sketch) column->setPreviewVisible(false);
+  if (kind == Sketch) column->setOutOfVideo(true);
 
   NewLayer layer;
   layer.m_column = column;
@@ -702,7 +736,7 @@ void toggleLoose() {
         leader = c;
     if (leader < 0 ||
         !makeFollow(xsh, col, getCells(xsh->getColumn(leader)), {}, {}, {},
-                    change)) {
+                    {}, change)) {
       DVGui::warning(
           QObject::tr("Esta camada não pode seguir o tempo da pasta."));
       return;
@@ -717,6 +751,46 @@ void toggleLoose() {
 }
 
 //-----------------------------------------------------------------------------
+
+class OutOfVideoUndo final : public TUndo {
+  int m_col;
+
+public:
+  OutOfVideoUndo(int col) : m_col(col) {}
+  void redo() const override {
+    TXshColumn *column =
+        TApp::instance()->getCurrentXsheet()->getXsheet()->getColumn(m_col);
+    if (column) column->setOutOfVideo(!column->isOutOfVideo());
+    notifyChange();
+  }
+  void undo() const override { redo(); }
+  int getSize() const override { return sizeof(*this); }
+  QString getHistoryString() override {
+    return QObject::tr("Sair ou não no vídeo final");
+  }
+  int getHistoryType() override { return HistoryType::Xsheet; }
+};
+
+//-----------------------------------------------------------------------------
+
+void toggleOutOfVideo() {
+  TApp *app          = TApp::instance();
+  int col            = app->getCurrentColumn()->getColumnIndex();
+  TXshColumn *column =
+      col >= 0 ? app->getCurrentXsheet()->getXsheet()->getColumn(col) : 0;
+  if (!column || !column->getLevelColumn()) return;
+  TUndo *undo = new OutOfVideoUndo(col);
+  undo->redo();
+  TUndoManager::manager()->add(undo);
+}
+
+//-----------------------------------------------------------------------------
+
+class ToggleOutOfVideoCommand final : public MenuItemHandler {
+public:
+  ToggleOutOfVideoCommand() : MenuItemHandler(MI_ToggleOutOfVideo) {}
+  void execute() override { toggleOutOfVideo(); }
+} toggleOutOfVideoCommand;
 
 class NewAnimationFolderCommand final : public MenuItemHandler {
 public:

@@ -709,8 +709,8 @@ void doUnifyColumnVisibilityToggles_Recursive(const TXsheet *xsh,
         colType == TXshColumn::ePegbarType)
       continue;
     // visibility check
-    if (column->isPreviewVisible() != column->isCamstandVisible()) {
-      column->setCamstandVisible(column->isPreviewVisible());
+    if (column->isPreviewVisible(false) != column->isCamstandVisible(false)) {
+      column->setCamstandVisible(column->isPreviewVisible(false));
       QString colName = QString::fromStdString(
           xsh->getStageObject(TStageObjectId::ColumnId(c))->getName());
       modifiedColumnNames.append(parentXshStack.join(" > ") + colName);
@@ -2193,7 +2193,7 @@ public:
           checkCol =
               column->getFolderColumn() && !column->isPreviewVisible(false);
         } else
-          column->setPreviewVisible(!column->isPreviewVisible());
+          column->setPreviewVisible(!column->isPreviewVisible(false));
 
         // sync camstand visibility
         if (Preferences::instance()->isUnifyColumnVisibilityTogglesEnabled())

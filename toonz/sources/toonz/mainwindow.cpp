@@ -2198,6 +2198,10 @@ void MainWindow::defineActions() {
       "", "toggle_loose_layer",
       tr("Solta a camada, para ela ter um tempo só dela, ou faz ela voltar a "
          "seguir o tempo da pasta."));
+  createMenuLevelAction(
+      MI_ToggleOutOfVideo, QT_TR_NOOP("Sair ou não no vídeo final"), "", "",
+      tr("Uma camada fora do vídeo aparece enquanto você desenha, mas não na "
+         "renderização. É assim que o esboço funciona."));
   createMenuLevelAction(MI_NewPegbar, QT_TR_NOOP("New Pegbar"), "",
                         "pegbar");
 
