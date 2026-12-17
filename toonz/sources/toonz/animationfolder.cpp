@@ -729,6 +729,42 @@ void changeHold(bool longer) {
 
 // On the current layer and frame, whatever is selected. On a folder, it is
 // done on the layer that has its timing
+// A drawing created in the middle of a hold takes the rest of it: the former
+// drawing does not come back after the new one
+
+void takeRestOfHold(TXsheet *xsh, int col, const std::vector<TXshCell> &before) {
+  TXshColumn *column = xsh->getColumn(col);
+  if (!column || !column->getLevelColumn()) return;
+  const std::vector<TXshCell> cells = getCells(column);
+  int row                           = 0;
+  while (row < (int)cells.size() && row < (int)before.size() &&
+         cells[row] == before[row])
+    row++;
+  if (row >= (int)cells.size() || cells[row].isEmpty()) return;
+  int held = row - 1;
+  while (held >= 0 && cells[held].isEmpty()) held--;
+  if (held < 0 || cells[held] == cells[row]) return;
+
+  LayerChange change;
+  change.m_col      = col;
+  change.m_oldCells = change.m_newCells = cells;
+  change.m_oldLoose = change.m_newLoose = column->isLooseInFolder();
+  bool changed                          = false;
+  for (int r = row + 1; r < (int)cells.size() &&
+                        (cells[r].isEmpty() || cells[r] == cells[held]);
+       r++) {
+    changed              = changed || !cells[r].isEmpty();
+    change.m_newCells[r] = cells[row];
+  }
+  if (!changed) return;
+  TUndo *undo = new FollowTimingUndo(std::vector<LayerChange>(1, change),
+                                     QObject::tr("Desenho novo"));
+  undo->redo();
+  TUndoManager::manager()->add(undo);
+}
+
+//-----------------------------------------------------------------------------
+
 void newDrawing(bool duplicate) {
   TApp *app     = TApp::instance();
   TXsheet *xsh  = app->getCurrentXsheet()->getXsheet();
@@ -739,12 +775,16 @@ void newDrawing(bool duplicate) {
   int target         = col;
   if (column && column->isAnimationFolder()) target = getTimingLayer(xsh, col);
   if (target < 0) return;
+  const std::vector<TXshCell> before = getCells(xsh->getColumn(target));
   TCellSelection selection;
   selection.selectCell(row, target);
+  TUndoManager::manager()->beginBlock();
   if (duplicate)
     selection.duplicateFrames();
   else
     selection.createBlankDrawings();
+  takeRestOfHold(xsh, target, before);
+  TUndoManager::manager()->endBlock();
   if (target != col) app->getCurrentColumn()->setColumnIndex(col);
 }
 

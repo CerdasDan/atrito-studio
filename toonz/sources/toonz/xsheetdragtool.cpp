@@ -413,6 +413,24 @@ XsheetGUI::DragTool *XsheetGUI::DragTool::makeLevelMoverTool(
 namespace {
 //-----------------------------------------------------------------------------
 
+// Atrito Studio: with implicit holds, a drawing lasts until the next one. When
+// there is no next one its cells have to be written, or it lasts one frame.
+
+void writeLastHold(TXsheet *xsh, int r0, int r1, int col) {
+  if (!Preferences::instance()->isImplicitHoldEnabled()) return;
+  TXshColumn *column = xsh->getColumn(col);
+  if (!column || !column->getLevelColumn() || column->getMaxFrame() >= r1)
+    return;
+  TXshCell held = xsh->getCell(r0, col);
+  for (int r = r0; r <= r1; r++) {
+    const TXshCell cell = xsh->getCell(r, col, false);
+    if (!cell.isEmpty())
+      held = cell;
+    else if (!held.isEmpty() && !held.getFrameId().isStopFrame())
+      xsh->setCell(r, col, held);
+  }
+}
+
 //=============================================================================
 // LevelExtenderUndo
 //-----------------------------------------------------------------------------
@@ -522,6 +540,7 @@ public:
           prevCell = cell;
         }
       }
+      writeLastHold(xsh, m_row, r1, col);
     }
   }
 
@@ -935,6 +954,9 @@ public:
         }
       }
     }
+    if (m_insert)
+      for (int c = 0; c < m_colCount; c++)
+        writeLastHold(xsh, m_r0, r1, m_c0 + c);
     m_r1 = r1;
     getViewer()->getCellSelection()->selectCells(m_r0, m_c0, m_r1,
                                                  m_c0 + m_colCount - 1);
