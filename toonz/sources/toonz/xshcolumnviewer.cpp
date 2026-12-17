@@ -6,6 +6,7 @@
 #include "tapp.h"
 #include "menubarcommandids.h"
 #include "animationfolder.h"
+#include "layercolors.h"
 #include "columnselection.h"
 #include "xsheetdragtool.h"
 
@@ -4331,6 +4332,7 @@ void ColumnArea::contextMenuEvent(QContextMenuEvent *event) {
       }
       if (column && column->getLevelColumn())
         menu.addAction(cmdManager->getAction(MI_ToggleOutOfVideo));
+      LayerColors::addMenu(&menu, m_menuCol);
       if (!o->isVerticalTimeline()) {
         menu.addSeparator();
         menu.addAction(cmdManager->getAction(MI_RemoveEmptyColumns));

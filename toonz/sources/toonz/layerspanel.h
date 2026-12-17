@@ -17,6 +17,7 @@ class AtritoSlider;
 class QScrollArea;
 class QSlider;
 class QPainter;
+class LayerColorBar;
 class QSpinBox;
 class TColumnSelection;
 class TXsheet;
@@ -105,6 +106,7 @@ class LayersPane final : public QFrame {
   QSpinBox *m_opacityField;
   AtritoButton *m_looseButton, *m_clipButton;
   AtritoChoice *m_blendButton;
+  LayerColorBar *m_colorBar;
   int m_oldOpacity;  // when the slider was pressed, or -1
 
 public:

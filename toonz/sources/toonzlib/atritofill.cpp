@@ -17,6 +17,7 @@
 #include "toonz/toonzscene.h"
 #include "toonz/tcamera.h"
 #include "toonz/tstageobjectid.h"
+#include "toonz/tstageobjecttree.h"
 #include "toonz/ttilesaver.h"
 #include "toonz/txsheet.h"
 #include "toonz/txshcell.h"
@@ -77,18 +78,28 @@ bool addInk(Mask &mask, TXsheet *xsh, int c, int col, int frame,
   TXshCell cell = xsh->getCell(frame, c);
   if (cell.isEmpty()) return true;
   TToonzImageP ti = cell.getImage(false);
-  if (!ti || ti->getSize() != size ||
+  double dpiX, dpiY, lineDpiX, lineDpiY;
+  if (ti) ti->getDpi(lineDpiX, lineDpiY);
+  TToonzImageP painted = xsh->getCell(frame, col).getImage(false);
+  if (painted) painted->getDpi(dpiX, dpiY);
+  // the layers have their centers in the same place, and not always the same
+  // size
+  if (!ti || !painted || std::abs(dpiX - lineDpiX) > 0.01 ||
+      std::abs(dpiY - lineDpiY) > 0.01 || (ti->getSize().lx - size.lx) % 2 ||
+      (ti->getSize().ly - size.ly) % 2 ||
       getPlacement(xsh, c, frame) != getPlacement(xsh, col, frame))
     return false;
   TRasterCM32P ras = ti->getRaster();
   if (!ras) return true;
+  const int dx = offset.x + (ras->getLx() - size.lx) / 2,
+            dy = offset.y + (ras->getLy() - size.ly) / 2;
   ras->lock();
   for (int y = 0; y < mask.m_ly; y++) {
-    if (y + offset.y < 0 || y + offset.y >= ras->getLy()) continue;
-    const TPixelCM32 *pix = ras->pixels(y + offset.y);
+    if (y + dy < 0 || y + dy >= ras->getLy()) continue;
+    const TPixelCM32 *pix = ras->pixels(y + dy);
     for (int x = 0; x < mask.m_lx; x++) {
-      if (x + offset.x < 0 || x + offset.x >= ras->getLx()) continue;
-      const int tone = pix[x + offset.x].getTone();
+      if (x + dx < 0 || x + dx >= ras->getLx()) continue;
+      const int tone = pix[x + dx].getTone();
       if (tone < 255) mask.add(x, y, 255 - tone);
     }
   }
@@ -97,10 +108,11 @@ bool addInk(Mask &mask, TXsheet *xsh, int c, int col, int frame,
 }
 
 //-----------------------------------------------------------------------------
-// Vectors, pictures and moved layers: what the camera sees of them
+// Vectors, pictures and moved layers: what is seen of them over this layer, in
+// the video or out of it
 
 void addRendered(Mask &mask, TXsheet *xsh, const std::vector<int> &columns,
-                 int frame, const TDimension &size, const TPoint &offset) {
+                 int col, int frame, const TDimension &size, const TPoint &offset) {
   struct State {
     TXshColumn *m_column;
     bool m_visible;
@@ -118,16 +130,29 @@ void addRendered(Mask &mask, TXsheet *xsh, const std::vector<int> &columns,
     if (used) column->setOpacity(255);
   }
   ToonzScene *scene = xsh->getScene();
-  TRaster32P ras(scene->getCurrentCamera()->getRes());
+  TRaster32P ras(size);
   ras->clear();
-  scene->renderFrame(ras, frame, xsh, false, false, true);
+  double dpiX = 0, dpiY = 0;
+  if (TToonzImageP ti = xsh->getCell(frame, col).getImage(false))
+    ti->getDpi(dpiX, dpiY);
+  if (dpiX <= 0 || dpiY <= 0) {
+    const TPointD dpi = scene->getCurrentCamera()->getDpi();
+    dpiX              = dpi.x;
+    dpiY              = dpi.y;
+  }
+  const double lx = size.lx * Stage::inch / dpiX,
+               ly = size.ly * Stage::inch / dpiY;
+  const TAffine camera = xsh->getPlacement(
+      xsh->getStageObjectTree()->getCurrentCameraId(), frame);
+  scene->renderFrame(ras, frame, xsh,
+                     TRectD(-lx / 2, -ly / 2, lx / 2, ly / 2),
+                     getPlacement(xsh, col, frame).inv() * camera, true);
   for (const State &state : states) {
     state.m_column->setCamstandVisible(state.m_visible);
     state.m_column->setOpacity(state.m_opacity);
   }
 
-  const int dx = (size.lx - ras->getLx()) / 2 - offset.x;
-  const int dy = (size.ly - ras->getLy()) / 2 - offset.y;
+  const int dx = -offset.x, dy = -offset.y;
   ras->lock();
   for (int y = 0; y < ras->getLy(); y++) {
     const TPixel32 *pix = ras->pixels(y);
@@ -222,8 +247,8 @@ bool fillByLines(const TRasterCM32P &r, const FillParameters &params,
                 params.m_imageOffset))
       rendered.push_back(c);
   if (!rendered.empty())
-    addRendered(lines, xsh, rendered, frame, params.m_imageSize,
-                params.m_imageOffset);
+    addRendered(lines, xsh, rendered, params.m_column, frame,
+                params.m_imageSize, params.m_imageOffset);
 
   const std::vector<float> dist = squaredDistance(lines);
   const int start               = seed.y * lx + seed.x;

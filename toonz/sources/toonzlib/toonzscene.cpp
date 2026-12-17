@@ -850,7 +850,8 @@ void ToonzScene::renderFrame(const TRaster32P &ras, int row, const TXsheet *xsh,
 
 void ToonzScene::renderFrame(const TRaster32P &ras, int row, const TXsheet *xsh,
                              const TRectD &placedRect,
-                             const TAffine &worldToPlacedAff) const {
+                             const TAffine &worldToPlacedAff,
+                             bool forReference) const {
   // Build reference change affines
   const TAffine &placedToOglRefAff =
       TScale(ras->getLx() / placedRect.getLx(),
@@ -908,6 +909,7 @@ void ToonzScene::renderFrame(const TRaster32P &ras, int row, const TXsheet *xsh,
     ImagePainter::VisualSettings vs;
     vs.m_plasticVisualSettings.m_drawMeshesWireframe = false;
 
+    vs.m_forReference = forReference;
     Stage::RasterPainter painter(ras->getSize(), worldToOglRefAff, clipRect, vs,
                                  false);
     Stage::visit(painter, const_cast<ToonzScene *>(this),

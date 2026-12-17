@@ -88,7 +88,7 @@ TXshColumn *TXshLevelColumn::clone() const {
   column->m_cells = m_cells;
   column->m_first = m_first;
   column->setColorTag(getColorTag());
-  column->setColorFilterId(getColorFilterId());
+  column->setColorFilterId(getOwnColorFilterId());
   column->setFolderIdStack(getFolderIdStack());
   column->setLoops(getLoops());
 
@@ -173,8 +173,8 @@ void TXshLevelColumn::loadData(TIStream &is) {
 void TXshLevelColumn::saveData(TOStream &os) {
   os.child("status") << getStatusWord();
   if (getOpacity() < 255) os.child("camerastand_opacity") << (int)getOpacity();
-  if (getColorFilterId() != 0)
-    os.child("filter_color_id") << (int)getColorFilterId();
+  if (getOwnColorFilterId() != 0)
+    os.child("filter_color_id") << getOwnColorFilterId();
   int r0, r1;
   if (getRange(r0, r1)) {
     os.openChild("cells");

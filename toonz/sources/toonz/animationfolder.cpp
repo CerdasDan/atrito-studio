@@ -215,6 +215,12 @@ struct Timing {
   int end(int i) const {
     return i + 1 < (int)m_blocks.size() ? m_blocks[i + 1].m_start : m_length;
   }
+  int count(int i) const { return end(i) - m_blocks[i].m_start; }
+  bool isLastDrawing(int i) const {
+    for (int k = i + 1; k < (int)m_blocks.size(); k++)
+      if (m_blocks[k].isDrawing()) return false;
+    return true;
+  }
   int blockAt(int row) const {
     for (int i = (int)m_blocks.size() - 1; i >= 0; i--)
       if (row >= m_blocks[i].m_start) return row < m_length ? i : -1;
@@ -323,7 +329,9 @@ struct LayerChange {
   TXshSimpleLevelP m_level;
   std::vector<TXshCell> m_oldCells, m_newCells;
   std::vector<TFrameId> m_oldFids, m_newFids;  // before any frame is created
-  std::vector<std::pair<TFrameId, TImageP>> m_created;
+  // new drawings, and the ones they are copies of, or no number if they are
+  // blank. The images are not kept: each one takes a lot of memory
+  std::vector<std::pair<TFrameId, TFrameId>> m_created;
   bool m_oldLoose, m_newLoose;
 };
 
@@ -343,8 +351,13 @@ public:
       TXshSimpleLevel *sl = c.m_level.getPointer();
       if (sl) {
         renumber(sl, c.m_oldFids, c.m_newFids);
-        for (const std::pair<TFrameId, TImageP> &frame : c.m_created) {
-          sl->setFrame(frame.first, frame.second->cloneImage());
+        for (const std::pair<TFrameId, TFrameId> &frame : c.m_created) {
+          TImageP img, source;
+          if (frame.second != TFrameId())
+            source = sl->getFrame(frame.second, false);
+          if (source) img = source->cloneImage();
+          if (!img) img = sl->createEmptyFrame();
+          sl->setFrame(frame.first, img);
           IconGenerator::instance()->invalidate(sl, frame.first);
         }
         sl->setDirtyFlag(true);
@@ -362,7 +375,7 @@ public:
       const LayerChange &c = *it;
       TXshSimpleLevel *sl  = c.m_level.getPointer();
       if (sl) {
-        for (const std::pair<TFrameId, TImageP> &frame : c.m_created)
+        for (const std::pair<TFrameId, TFrameId> &frame : c.m_created)
           sl->eraseFrame(frame.first);
         renumber(sl, c.m_newFids, c.m_oldFids);
         sl->setDirtyFlag(true);
@@ -438,17 +451,13 @@ bool makeFollow(TXsheet *xsh, int col, const std::vector<TXshCell> &leader,
     change.m_newCells.push_back(TXshCell(sl, fid));
     if (fid.isStopFrame() || !fids.insert(fid).second) continue;
 
-    TImageP img;
+    TFrameId source;
     for (const std::pair<TFrameId, TFrameId> &duplicate : duplicates)
-      if (duplicate.second == fid)
-        // the level is not renumbered yet
-        for (size_t i = 0; i < change.m_newFids.size(); i++)
-          if (change.m_newFids[i] == duplicate.first) {
-            TImageP src = sl->getFrame(change.m_oldFids[i], false);
-            if (src) img = src->cloneImage();
-          }
-    if (!img) img = sl->createEmptyFrame();
-    change.m_created.push_back(std::make_pair(fid, img));
+      if (duplicate.second == fid &&
+          std::find(change.m_newFids.begin(), change.m_newFids.end(),
+                    duplicate.first) != change.m_newFids.end())
+        source = duplicate.first;
+    change.m_created.push_back(std::make_pair(fid, source));
   }
   return true;
 }
@@ -545,8 +554,10 @@ void AnimationFolderSync::onTimeout() {
   m_running = true;
   // The history going back and forth already brings every layer with it
   if (manager->atEnd() && !manager->atBeginning() &&
-      m_xsheet == TApp::instance()->getCurrentXsheet()->getXsheet())
+      m_xsheet == TApp::instance()->getCurrentXsheet()->getXsheet()) {
+    holdNewDrawing();
     sync();
+  }
   m_duplicates.clear();
   // Used up: must not be taken for the renumbering of a later operation
   if (QApplication::mouseButtons() == Qt::NoButton) TTool::m_newFids.clear();
@@ -559,9 +570,18 @@ void AnimationFolderSync::onTimeout() {
 void AnimationFolderSync::takeSnapshot() {
   m_layers.clear();
   m_looseLayers.clear();
+  m_timings.clear();
   m_xsheet = TApp::instance()->getCurrentXsheet()->getXsheet();
   if (!m_xsheet) return;
   AnimationFolder::linkLayers(m_xsheet);
+  for (int c = 0; c < m_xsheet->getColumnCount(); c++) {
+    TXshColumn *column = m_xsheet->getColumn(c);
+    if (!column || !column->getLevelColumn()) continue;
+    Layer &layer  = m_timings[column];
+    layer.m_cells = getCells(column);
+    if (TXshSimpleLevel *sl = getLevel(layer.m_cells))
+      sl->getFids(layer.m_levelFids);
+  }
   for (int c = 0; c < m_xsheet->getColumnCount(); c++) {
     TXshColumn *folder = m_xsheet->getColumn(c);
     if (!folder || !folder->isAnimationFolder()) continue;
@@ -576,6 +596,51 @@ void AnimationFolderSync::takeSnapshot() {
         sl->getFids(layer.m_levelFids);
     }
   }
+}
+
+//-----------------------------------------------------------------------------
+
+// A drawing made in an empty frame, after the last one, lasts as long as it
+void AnimationFolderSync::holdNewDrawing() {
+  const int col = TApp::instance()->getCurrentColumn()->getColumnIndex();
+  TXshColumn *column = col >= 0 ? m_xsheet->getColumn(col) : 0;
+  auto it            = m_timings.find(column);
+  if (!column || it == m_timings.end() || column->isLocked()) return;
+  const std::vector<TXshCell> cells = getCells(column);
+  if (cells.size() <= it->second.m_cells.size()) return;
+  const Timing before(it->second.m_cells), now(cells);
+  const int count = (int)before.m_blocks.size(), last = count;
+  if (count == 0 || (int)now.m_blocks.size() != count + 1 ||
+      !now.m_blocks[last].isDrawing() || now.count(last) != 1 ||
+      !before.m_blocks[count - 1].isDrawing())
+    return;
+  for (int i = 0; i < count; i++)
+    if (before.m_blocks[i].m_start != now.m_blocks[i].m_start ||
+        !(before.m_blocks[i].m_cell == now.m_blocks[i].m_cell))
+      return;
+  // made now, and not brought from somewhere else
+  const std::vector<TFrameId> &fids = it->second.m_levelFids;
+  if (getLevel(cells) != getLevel(it->second.m_cells) ||
+      std::find(fids.begin(), fids.end(),
+                now.m_blocks[last].m_cell.getFrameId()) != fids.end())
+    return;
+  const int step = before.count(count - 1);
+  if (step < 2 || step > 12) return;
+
+  LayerChange change;
+  Timing held = now;
+  held.m_length += step - 1;
+  change.m_col      = col;
+  change.m_oldCells = cells;
+  change.m_newCells = held.cells();
+  change.m_oldLoose = change.m_newLoose = column->isLooseInFolder();
+  TUndoManager *manager = TUndoManager::manager();
+  TUndo *lastUndo       = manager->getUndoItem(manager->getHistoryCount());
+  FollowTimingUndo *undo =
+      new FollowTimingUndo(std::vector<LayerChange>(1, change),
+                           lastUndo ? lastUndo->getHistoryString() : "");
+  undo->redo();
+  if (!manager->mergeIntoLast(undo)) delete undo;
 }
 
 //-----------------------------------------------------------------------------
@@ -872,6 +937,44 @@ int getNewColumn(TXsheet *xsh) {
 
 //-----------------------------------------------------------------------------
 
+// Who animates in twos keeps on animating in twos: the new drawing lasts as
+// many frames as the one it comes after. Drawings held for longer than this are
+// not the rhythm of anything
+const int LongestStep = 12;
+
+// The last drawing of a layer may only be waiting for the next ones, until the
+// end of the scene. When that is short it looks like a drawing held on purpose,
+// so it is written down here
+struct Rest {
+  const TXshColumn *m_column;
+  int m_start, m_end;
+} theRest = {nullptr, 0, 0};
+
+// the layers of a folder share it
+const TXshColumn *restOwner(const TXshColumn *column) {
+  const TXshColumn *folder =
+      const_cast<TXshColumn *>(column)->getAnimationFolder();
+  return folder && !column->isLooseInFolder() ? folder : column;
+}
+
+void keepRest(TXshColumn *column) {
+  const Timing timing(getCells(column));
+  const int last = (int)timing.m_blocks.size() - 1;
+  if (last >= 0)
+    theRest = {restOwner(column), timing.m_blocks[last].m_start,
+               timing.end(last)};
+}
+
+bool isRest(const TXshColumn *column, const Timing &timing, int i) {
+  if (!timing.isLastDrawing(i)) return false;
+  return timing.count(i) > LongestStep ||
+         (theRest.m_column == restOwner(column) &&
+          theRest.m_start == timing.m_blocks[i].m_start &&
+          theRest.m_end == timing.end(i));
+}
+
+//-----------------------------------------------------------------------------
+
 void newLayer(LayerKind kind) {
   TXsheet *xsh = TApp::instance()->getCurrentXsheet()->getXsheet();
   int row      = std::max(0, TApp::instance()->getCurrentFrame()->getFrame());
@@ -884,6 +987,7 @@ void newLayer(LayerKind kind) {
       1, createLayer(kind, uniqueName(xsh, cols, kindName(kind), false), 0,
                      wholeScene(xsh, row), QStack<int>()));
   insertLayers(col, col, layers, QObject::tr("Nova camada"));
+  keepRest(xsh->getColumn(col));
 }
 
 //-----------------------------------------------------------------------------
@@ -996,16 +1100,69 @@ void newDrawing(bool duplicate) {
   TApp *app     = TApp::instance();
   TXsheet *xsh  = app->getCurrentXsheet()->getXsheet();
   const int col = app->getCurrentColumn()->getColumnIndex();
-  const int row = app->getCurrentFrame()->getFrame();
+  int row       = app->getCurrentFrame()->getFrame();
   if (col < 0 || row < 0) return;
   TXshColumn *column = xsh->getColumn(col);
   int target         = col;
   if (column && column->isAnimationFolder()) target = getTimingLayer(xsh, col);
   if (target < 0) return;
-  const std::vector<TXshCell> before = getCells(xsh->getColumn(target));
+  column = xsh->getColumn(target);
+  std::vector<TXshCell> before = getCells(column);
+
+  const Timing timing(before);
+  const int i = column && column->getLevelColumn() && !column->isLocked()
+                    ? timing.blockAt(row)
+                    : -1;
+  LayerChange longer;
+  bool isLonger = false, rest = false;
+  if (i >= 0 && timing.m_blocks[i].isDrawing()) {
+    const int start = timing.m_blocks[i].m_start, end = timing.end(i);
+    const bool last = timing.isLastDrawing(i);
+    int room        = 0;  // frames to add, for the new drawing
+    if (isRest(column, timing, i)) {
+      rest = true;
+      if (row == start) {
+        const int step = i > 0 && timing.m_blocks[i - 1].isDrawing() &&
+                                 timing.count(i - 1) <= LongestStep
+                             ? timing.count(i - 1)
+                             : 1;
+        row            = std::min(end, start + step);
+        if (row == end) {  // it was the last one that fits in the scene
+          room = step;
+          rest = false;
+        }
+      }
+    } else if (last ? row == start || row == end - 1 || end - start <= 4
+                    : row == start && !isLoose(xsh, target)) {
+      room = end - start;
+      row  = end;
+    }
+    // in the middle of a hold, the new drawing takes what is left of it
+    if (room > 0) {
+      Timing more = timing;
+      for (int k = i + 1; k < (int)more.m_blocks.size(); k++)
+        more.m_blocks[k].m_start += room;
+      more.m_length += room;
+      longer.m_col      = target;
+      longer.m_oldCells = before;
+      longer.m_newCells = before = more.cells();
+      longer.m_oldLoose = longer.m_newLoose = column->isLooseInFolder();
+      isLonger                              = true;
+    }
+  }
+
+  const QString name = duplicate ? QObject::tr("Duplicar desenho")
+                                 : QObject::tr("Desenho novo");
+  TUndoManager::manager()->beginBlock();
+  if (isLonger) {
+    TUndo *undo =
+        new FollowTimingUndo(std::vector<LayerChange>(1, longer), name);
+    undo->redo();
+    TUndoManager::manager()->add(undo);
+  }
+  app->getCurrentFrame()->setFrame(row);
   TCellSelection selection;
   selection.selectCell(row, target);
-  TUndoManager::manager()->beginBlock();
   if (duplicate)
     selection.duplicateFrames();
   else
@@ -1013,6 +1170,9 @@ void newDrawing(bool duplicate) {
   takeRestOfHold(xsh, target, before);
   TUndoManager::manager()->endBlock();
   if (target != col) app->getCurrentColumn()->setColumnIndex(col);
+  if (rest) {
+    keepRest(column);
+  }
 }
 
 //-----------------------------------------------------------------------------
@@ -1046,6 +1206,8 @@ void newAnimationFolder() {
   layers.push_back(folder);
 
   insertLayers(col, col + 1, layers, QObject::tr("Nova pasta de animação"));
+  const int timingCol = getTimingLayer(xsh, getFolder(xsh, col + 1));
+  if (timingCol >= 0) keepRest(xsh->getColumn(timingCol));
 }
 
 //-----------------------------------------------------------------------------

@@ -2600,7 +2600,7 @@ ViewerBar::ViewerBar(QWidget *parent, SceneViewer *viewer)
   m_moreButton = new AtritoButton(tr("Mais..."), this);
   layout->addWidget(m_moreButton);
   layout->addStretch(1);
-  m_paperButton = new AtritoButton(tr("Papel inteiro"), this);
+  m_paperButton = new AtritoButton(tr("Ver em volta"), this);
   layout->addWidget(m_paperButton);
   connect(m_paperButton, &QAbstractButton::clicked, viewer,
           [viewer]() { viewer->fitToPaper(); });

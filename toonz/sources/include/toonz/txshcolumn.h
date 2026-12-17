@@ -288,6 +288,8 @@ Set column color tag to \b colorTag.
 
   int getColorFilterId() const;
   void setColorFilterId(int id) { m_colorFilterId = id; }
+  //! Atrito Studio: the one of the column itself, whatever its folder has
+  int getOwnColorFilterId() const { return m_colorFilterId; }
   void resetColumnProperties();
 
   // Folder management

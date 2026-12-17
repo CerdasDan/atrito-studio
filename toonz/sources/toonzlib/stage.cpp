@@ -440,8 +440,9 @@ void StageBuilder::addCell(PlayerSet &players, ToonzScene *scene, TXsheet *xsh,
     player.m_masks               = m_masks;
     player.m_opacity             = column->getOpacity();
     player.m_blendMode           = column->getBlendMode();
-    player.m_filterColor =
-        scene->getProperties()->getColorFilterColor(column->getColorFilterId());
+    // Atrito Studio: the color of a layer is only a label in the lists, and
+    // does not tint its drawings
+    player.m_filterColor = TPixel32::Black;
     player.m_isMask              = isMask;
     player.m_isInvertedMask      = isMask ? column->isInvertedMask() : false;
     player.m_isAlphaLocked       = isAlphaLocked;

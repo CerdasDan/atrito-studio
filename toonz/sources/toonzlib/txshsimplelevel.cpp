@@ -2102,8 +2102,8 @@ void TXshSimpleLevel::initializeResolutionAndDpi(const TDimension &dim,
     Preferences *pref = Preferences::instance();
     if (pref->isNewLevelSizeToCameraSizeEnabled()) {
       TDimensionD camSize = getScene()->getCurrentCamera()->getSize();
-      w                   = camSize.lx * getScene()->getPaperScale();
-      h                   = camSize.ly * getScene()->getPaperScale();
+      w                   = camSize.lx * getScene()->getPaperScale().x;
+      h                   = camSize.ly * getScene()->getPaperScale().y;
       getProperties()->setDpiPolicy(LevelProperties::DP_CustomDpi);
       dpi  = getScene()->getCurrentCamera()->getDpi().x;
       dpiY = getScene()->getCurrentCamera()->getDpi().y;

@@ -20,6 +20,8 @@ class TAffine;
 // ViewerDraw
 //-----------------------------------------------------------------------------
 
+#include <QColor>
+
 namespace ViewerDraw {
 
 enum {  // cfr drawCamera()
@@ -46,7 +48,10 @@ void drawColorcard(UCHAR channel);
 bool getShowFieldGuide();
 void drawSafeArea(double pixelSize);
 //! Atrito Studio: the edge of the paper, in the stage
-void drawPaper(double pixelSize, double scale);
+//! The corners of the place where one can draw
+void drawPaper(double pixelSize, const TPointD &scale);
+//! What is around the video: light enough to see black lines on it
+QColor outsideColor();
 
 unsigned int createDiskDisplayList();
 

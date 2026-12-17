@@ -44,7 +44,8 @@ TRectD videoRect() {
 TRectD paperRect() {
   TTool::Application *app = TTool::getApplication();
   ToonzScene *scene       = app ? app->getCurrentScene()->getScene() : nullptr;
-  return TScale(scene ? scene->getPaperScale() : 1) * videoRect();
+  const TPointD scale = scene ? scene->getPaperScale() : TPointD(1, 1);
+  return TScale(scale.x, scale.y) * videoRect();
 }
 
 // Where the line by p along u meets the line by q along v
@@ -102,7 +103,7 @@ bool AtritoPerspective::placeIfNeeded() {
   if (m_data.m_placed) return false;
   const TRectD r  = videoRect();
   const double lx = r.getLx(), ly = r.getLy(), top = ly * 0.12,
-               far_ = std::max(paperRect().getLx() * 0.68, lx * 0.75);
+               far_ = std::max(videoRect().getLx() * 0.85, lx * 0.75);
   m_data.m_placed       = true;
   m_data.m_vanishing[0] = m_data.m_points == 1 ? TPointD(0, top)
                                                : TPointD(-far_, top);
@@ -123,8 +124,8 @@ void AtritoPerspective::setPoints(int count) {
   if (count == 1)
     m_data.m_vanishing[0] = TPointD(0, y);
   else if (m_data.m_points == 1)
-    m_data.m_vanishing[0] = TPointD(-paperRect().getLx() * 0.68, y),
-    m_data.m_vanishing[1] = TPointD(paperRect().getLx() * 0.68, y);
+    m_data.m_vanishing[0] = TPointD(-videoRect().getLx() * 0.85, y),
+    m_data.m_vanishing[1] = TPointD(videoRect().getLx() * 0.85, y);
   m_data.m_points = count;
   m_data.m_plane  = 0;
 }

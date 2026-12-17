@@ -438,12 +438,13 @@ TINT64 TSystem::getFreeDiskSize(const TFilePath &diskName) {
 TINT64 TSystem::getMemorySize(bool onlyPhysicalMemory) {
 #ifdef _WIN32
 
-  MEMORYSTATUS buff;
-  GlobalMemoryStatus(&buff);
+  MEMORYSTATUSEX buff;
+  buff.dwLength = sizeof(MEMORYSTATUSEX);
+  GlobalMemoryStatusEx(&buff);
   if (onlyPhysicalMemory)
-    return buff.dwTotalPhys >> 10;
+    return buff.ullTotalPhys >> 10;
   else
-    return buff.dwTotalPageFile >> 10;
+    return buff.ullTotalPageFile >> 10;
 
 #elif defined(__sgi)
 
@@ -459,7 +460,7 @@ TINT64 TSystem::getMemorySize(bool onlyPhysicalMemory) {
   TINT64 ret              = 0;
 
   if (!sysinfo(sysInfo))
-    ret = sysInfo->totalram;
+    ret = ((TINT64)sysInfo->totalram * sysInfo->mem_unit) >> 10;
   else
     assert(!"sysinfo function failed");
 
