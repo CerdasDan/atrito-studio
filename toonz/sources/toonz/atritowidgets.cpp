@@ -75,6 +75,7 @@ AtritoButton *AtritoButton::forCommand(const char *commandId,
     if (!action->shortcut().isEmpty())
       tip += "  (" + action->shortcut().toString(QKeySequence::NativeText) +
              ")";
+    if (!button->m_help.isEmpty()) tip += "\n" + button->m_help;
     button->setToolTip(tip);
   };
   refresh();
@@ -88,6 +89,11 @@ AtritoButton *AtritoButton::forCommand(const char *commandId,
 }
 
 //-----------------------------------------------------------------------------
+
+void AtritoButton::setHelp(const QString &help) {
+  m_help = help;
+  setToolTip(toolTip() + "\n" + help);
+}
 
 void AtritoButton::setIconPath(const QPainterPath &path) {
   m_icon = path;

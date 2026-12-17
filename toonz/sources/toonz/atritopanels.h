@@ -170,6 +170,8 @@ class ViewerBar final : public QWidget {
 
 public:
   ViewerBar(QWidget *parent, SceneViewer *viewer);
+  //! Which drawings the onion skin shows
+  static void fillOnionMenu(QMenu *menu);
   AtritoButton *moreButton() const { return m_moreButton; }
 
 protected:

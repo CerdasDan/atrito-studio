@@ -20,7 +20,7 @@
 namespace Atrito {
 
 inline QString appName() { return QStringLiteral("Atrito Studio"); }
-inline QString appVersion() { return QStringLiteral("0.6"); }
+inline QString appVersion() { return QStringLiteral("0.6.1"); }
 inline QString fullName() { return appName() + " " + appVersion(); }
 
 // Boldonse for titles, Aleo for running text
@@ -88,6 +88,7 @@ class BrandTranslator final : public QTranslator {
         {"Show Tips Window when Tahoma2D Starts", "Mostrar dicas ao abrir"},
         {"Import Preferences", "Importar preferências"},
         {"Search:", "Procurar:"},
+        {"Light Table", "Clarear as outras camadas"},
         {"Unable to replace the current drawing with a blank drawing",
          "Já existe desenho neste quadro e no próximo. Vá para um quadro "
          "vazio ou segurado e tente de novo."},

@@ -1,7 +1,7 @@
 // Atrito Studio: the look of the timeline. Only names and drawings: each
 // drawing is a numbered box, followed by a dotted strip as long as it is held.
-// An animation folder takes one row, as its layers share the same drawings, and
-// only the layers with a timing of their own are listed under it.
+// A closed animation folder takes one row, as its layers share the same
+// drawings; open, it lists them.
 // The vertical xsheet keeps the look and the code of Tahoma2D.
 
 #include "atritotimeline.h"
@@ -113,6 +113,8 @@ void XsheetViewer::updateMergedLayers() {
   for (int c = 0; c < xsh->getColumnCount(); c++) {
     TXshColumn *column = xsh->getColumn(c);
     if (!column || !column->isAnimationFolder()) continue;
+    // an open folder lists its layers
+    if (column->getFolderColumn()->isExpanded()) continue;
     if (AnimationFolder::getTimingLayer(xsh, c) < 0) continue;
     for (int layer : AnimationFolder::getLayers(xsh, c)) {
       TXshColumn *layerColumn = xsh->getColumn(layer);
@@ -139,12 +141,16 @@ int XsheetViewer::getRowLayer(int col) const {
   if (!xsh || col < 0 || !xsh->getColumn(col) ||
       !xsh->getColumn(col)->isAnimationFolder())
     return col;
-  ColumnFan *fan = xsh->getColumnFan(orientation());
-  int current    = getCurrentColumn();
-  if (current != col && fan->getShownColumn(current) == col) return current;
+  auto follows = [&](int layer) {
+    return layer >= 0 && layer != col && xsh->getColumn(layer) &&
+           xsh->getColumn(layer)->getLevelColumn() &&
+           AnimationFolder::getFolder(xsh, layer) == col &&
+           !AnimationFolder::isLoose(xsh, layer);
+  };
+  if (follows(getCurrentColumn())) return getCurrentColumn();
   int first = -1;
   for (int layer : AnimationFolder::getLayers(xsh, col)) {
-    if (fan->getShownColumn(layer) != col) continue;
+    if (!follows(layer)) continue;
     if (first < 0) first = layer;
     if (!xsh->getColumn(layer)->isOutOfVideo()) return layer;
   }
@@ -391,20 +397,21 @@ void XsheetGUI::RowArea::drawTimelineRuler(QPainter &p,
     bool inksOnly;
     Preferences::instance()->getOnionData(front, back, inksOnly);
     const QRect dot = o->rect(PredefinedRect::ONION_DOT);
-    auto draw       = [&](int row, const QColor &color, bool full) {
+    auto draw       = [&](int row, const QColor &color) {
       if (row < 0 || row == currentRow) return;
       const QRect rect(m_viewer->rowToFrameAxis(row) + (frameWidth - 6) / 2,
                        dot.top(), 6, 6);
       p.fillRect(rect, color);
-      if (!full) p.fillRect(rect.adjusted(2, 2, -2, -2), Qt::black);
     };
-    if (mask.isEnabled())
-      for (int i = 0; i < mask.getRosCount(); i++) {
-        const int d          = mask.getRos(i);
-        const TPixel32 color = d < 0 ? back : front;
-        draw(currentRow + d, QColor(color.r, color.g, color.b), true);
+    if (mask.isEnabled()) {
+      std::vector<std::pair<int, double>> rows;
+      mask.getAll(currentRow, rows, m_viewer->getXsheet(),
+                  m_viewer->getCurrentColumn());
+      for (const std::pair<int, double> &row : rows) {
+        const TPixel32 color = row.first < currentRow ? back : front;
+        draw(row.first, QColor(color.r, color.g, color.b));
       }
-    if (m_showOnionToSet == Mos && m_row >= 0) draw(m_row, Qt::white, false);
+    }
   }
 
   drawNavigationTags(p, r0, r1);

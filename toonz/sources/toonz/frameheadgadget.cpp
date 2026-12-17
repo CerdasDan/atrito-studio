@@ -30,6 +30,15 @@ void enableOnionSkin(bool enable = true) {
   TOnionSkinMaskHandle *osmh = TApp::instance()->getCurrentOnionSkin();
   OnionSkinMask osm          = osmh->getOnionSkinMask();
 
+  // Atrito Studio: turned on with nothing chosen, it showed nothing. Start with
+  // the previous and the next drawings, however long they are held
+  if (enable && osm.isEmpty()) {
+    osm.setRelativeFrameMode(false);
+    if (osm.isEmpty()) {
+      osm.setDos(-1, true);
+      osm.setDos(1, true);
+    }
+  }
   osm.enable(enable);
   osmh->setOnionSkinMask(osm);
   osmh->notifyOnionSkinMaskChanged();

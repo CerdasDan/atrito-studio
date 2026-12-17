@@ -35,6 +35,7 @@ class AtritoButton final : public QAbstractButton {
 
   QPainterPath m_icon;  // in a 16 x 16 square
   bool m_filled, m_double, m_hover;
+  QString m_help;
 
 public:
   AtritoButton(const QString &text, QWidget *parent = nullptr);
@@ -43,6 +44,8 @@ public:
   static AtritoButton *forCommand(const char *commandId, const QString &text,
                                   QWidget *parent);
 
+  //! Shown in the tooltip, after the name and the shortcut
+  void setHelp(const QString &help);
   void setIconPath(const QPainterPath &path);
   //! Always inverted
   void setFilled(bool on);

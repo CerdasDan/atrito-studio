@@ -9,6 +9,7 @@
 #include "toonz/preferences.h"
 
 #include "toonz/onionskinmask.h"
+#include <algorithm>
 
 #include "toonz/txshcell.h"
 
@@ -143,9 +144,11 @@ void OnionSkinMask::getAll(int currentRow,
     int r0, r1;
     int n = xsh->getCellRange(col, r0, r1);
     if (currentRow > n) n = currentRow + 1;
-    std::vector<TXshCell> cells(n);
+    // nothing to look for in an empty column
+    if (n <= 0) dosIt = dosEnd;
+    std::vector<TXshCell> cells(std::max(n, 1));
     bool useImplicit = Preferences::instance()->isImplicitHoldEnabled();
-    xsh->getCells(r0, col, n, &cells[0], false, true);
+    if (n > 0) xsh->getCells(r0, col, n, &cells[0], false, true);
     TXshCell startCell = xsh->getCell(currentRow, col);
     for (; dosIt != dosEnd;) {
       int r             = currentRow - r0;

@@ -1625,8 +1625,9 @@ LeftToRightOrientation::LeftToRightOrientation(QString layout) {
         PredefinedRect::ONION_FIXED_DOT_AREA})
     addRect(which, QRect());
   QRect onionArea(0, 21, CELL_WIDTH, 7);
-  addRect(PredefinedRect::ONION_AREA, onionArea);
-  addRect(PredefinedRect::ONION_DOT_AREA, onionArea);
+  // only shown: they are chosen in the menu of the Onion Skin button
+  addRect(PredefinedRect::ONION_AREA, QRect());
+  addRect(PredefinedRect::ONION_DOT_AREA, QRect());
   addRect(PredefinedRect::ONION_DOT,
           QRect((CELL_WIDTH - 6) / 2, onionArea.top(), 6, 6));
   addRect(PredefinedRect::SHIFTTRACE_DOT_AREA, QRect(0, 16, CELL_WIDTH, 12));

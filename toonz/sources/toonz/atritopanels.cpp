@@ -31,6 +31,7 @@
 #include "toonz/txsheethandle.h"
 #include "toonz/tframehandle.h"
 #include "toonz/tonionskinmaskhandle.h"
+#include "toonz/onionskinmask.h"
 #include "toonz/txshlevelhandle.h"
 
 // TnzCore includes
@@ -1358,10 +1359,35 @@ ViewerBar::ViewerBar(QWidget *parent, SceneViewer *viewer)
   QHBoxLayout *layout = new QHBoxLayout(this);
   layout->setContentsMargins(10, 2, 10, 0);
   layout->setSpacing(10);
-  layout->addWidget(
-      AtritoButton::forCommand(MI_OnionSkin, tr("Papel-cebola"), this));
-  layout->addWidget(
-      AtritoButton::forCommand(MI_ToggleLightTable, tr("Mesa de luz"), this));
+  AtritoButton *onion =
+      AtritoButton::forCommand(MI_OnionSkin, tr("Papel-cebola"), this);
+  onion->setHelp(tr("Mostra o desenho anterior e o próximo por transparência. "
+                    "Botão direito: escolher quantos"));
+  onion->setContextMenuPolicy(Qt::CustomContextMenu);
+  connect(onion, &QWidget::customContextMenuRequested, this,
+          [onion](const QPoint &pos) {
+            QMenu menu(onion);
+            fillOnionMenu(&menu);
+            menu.exec(onion->mapToGlobal(pos));
+          });
+  layout->addWidget(onion);
+  AtritoButton *lightTable =
+      AtritoButton::forCommand(MI_ToggleLightTable, tr("Clarear outras"), this);
+  lightTable->setHelp(tr("Deixa as outras camadas claras, para destacar a que "
+                         "você está desenhando"));
+  layout->addWidget(lightTable);
+  // the onion skin is turned on and off in other places too
+  TOnionSkinMaskHandle *mask = TApp::instance()->getCurrentOnionSkin();
+  connect(mask, &TOnionSkinMaskHandle::onionSkinMaskChanged, this, [mask]() {
+    QAction *action = CommandManager::instance()->getAction(MI_OnionSkin);
+    const bool on   = mask->getOnionSkinMask().isEnabled();
+    if (action && action->isChecked() != on) {
+      const bool blocked = action->blockSignals(true);
+      action->setChecked(on);
+      action->blockSignals(blocked);
+      emit action->changed();
+    }
+  });
   m_flipButton = new AtritoButton(tr("Espelhar"), this);
   m_flipButton->setCheckable(true);
   m_flipButton->setToolTip(tr("Vira só a vista, para achar erros no desenho"));
@@ -1384,6 +1410,53 @@ ViewerBar::ViewerBar(QWidget *parent, SceneViewer *viewer)
   connect(scene, SIGNAL(sceneChanged()), this, SLOT(refresh()));
   connect(TApp::instance()->getCurrentXsheet(), SIGNAL(xsheetChanged()), this,
           SLOT(refresh()));
+}
+
+void ViewerBar::fillOnionMenu(QMenu *menu) {
+  TOnionSkinMaskHandle *handle = TApp::instance()->getCurrentOnionSkin();
+  OnionSkinMask mask           = handle->getOnionSkinMask();
+  // consecutive drawings from the current one
+  auto count = [&](int side) {
+    int n = 0;
+    if (!mask.isRelativeFrameMode())
+      while (n < 5 && mask.isDos(side * (n + 1))) n++;
+    return n;
+  };
+  const bool chosen = !mask.isRelativeFrameMode() && !mask.isEmpty();
+  const int before = chosen ? count(-1) : 1, after = chosen ? count(1) : 1;
+
+  auto apply = [handle](int newBefore, int newAfter) {
+    OnionSkinMask osm = handle->getOnionSkinMask();
+    osm.setRelativeFrameMode(false);
+    for (int i = 1; i <= 5; i++) {
+      osm.setDos(-i, i <= newBefore);
+      osm.setDos(i, i <= newAfter);
+    }
+    osm.enable(newBefore + newAfter > 0);
+    handle->setOnionSkinMask(osm);
+    handle->notifyOnionSkinMaskChanged();
+  };
+  for (int side = 0; side < 2; side++) {
+    QMenu *sub = menu->addMenu(side == 0 ? tr("Desenhos antes: %1").arg(before)
+                                         : tr("Desenhos depois: %1").arg(after));
+    for (int n = 0; n <= 5; n++) {
+      QAction *action = sub->addAction(n == 0 ? tr("Nenhum") : QString::number(n));
+      action->setCheckable(true);
+      action->setChecked(n == (side == 0 ? before : after));
+      connect(action, &QAction::triggered, handle, [=]() {
+        apply(side == 0 ? n : before, side == 0 ? after : n);
+      });
+    }
+  }
+  QAction *all = menu->addAction(tr("Em todas as camadas"));
+  all->setCheckable(true);
+  all->setChecked(mask.isWholeScene());
+  connect(all, &QAction::triggered, handle, [handle](bool on) {
+    OnionSkinMask osm = handle->getOnionSkinMask();
+    osm.setIsWholeScene(on);
+    handle->setOnionSkinMask(osm);
+    handle->notifyOnionSkinMaskChanged();
+  });
 }
 
 void ViewerBar::paintEvent(QPaintEvent *) {

@@ -1034,6 +1034,8 @@ void BaseViewerPanel::updateToolOptionBar() {
 
 void BaseViewerPanel::onMoreClicked() {
   QMenu menu(this);
+  ViewerBar::fillOnionMenu(menu.addMenu(tr("Papel-cebola")));
+  menu.addSeparator();
   auto command = [&](const char *id, const QString &text) {
     QAction *source = CommandManager::instance()->getAction(id);
     if (!source) return;
