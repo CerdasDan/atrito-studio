@@ -1082,6 +1082,15 @@ void TXshColumn::setOutOfVideo(bool on) {
   m_status = on ? m_status | eOutOfVideo : m_status & ~eOutOfVideo;
 }
 
+TXshColumn::BlendMode TXshColumn::getBlendMode() const {
+  const int mode = (m_status & eBlendMode) >> 19;
+  return mode <= AddBlend ? (BlendMode)mode : NormalBlend;
+}
+
+void TXshColumn::setBlendMode(BlendMode mode) {
+  m_status = (m_status & ~eBlendMode) | ((int)mode << 19);
+}
+
 TXshColumn *TXshColumn::getAnimationFolder() const {
   TXshColumn *folder = getParentFolder();
   return folder && folder->isAnimationFolder() ? folder : 0;

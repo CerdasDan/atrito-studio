@@ -110,6 +110,7 @@ set(SOURCES
     mypainttoonzbrush.cpp
     shifttracetool.cpp
 	perspectivetool.cpp
+	atritoperspective.cpp
     symmetrytool.cpp
     cmrasterbrush.cpp
     vectorbrush.cpp

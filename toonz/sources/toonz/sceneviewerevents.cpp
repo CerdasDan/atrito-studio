@@ -29,6 +29,9 @@
 // TnzTools includes
 #include "tools/cursors.h"
 #include "tools/toolhandle.h"
+#include "tools/toolcommandids.h"
+#include "tools/atritoperspective.h"
+#include "tproperty.h"
 #include "tools/cursormanager.h"
 #include "tools/toolcommandids.h"
 #include "toonzqt/viewcommandids.h"
@@ -537,6 +540,26 @@ void SceneViewer::mouseMoveEvent(QMouseEvent *event) {
   onMove(mouseEvent);
 }
 
+// Alt frees the brush from the perspective: it must not call the old grids too
+static TMouseEvent strokeEvent(TTool *tool, const TMouseEvent &event) {
+  if (tool->getName() != T_Brush || !event.isAltPressed() ||
+      event.isCtrlPressed())
+    return event;
+  TMouseEvent result = event;
+  result.setModifiers(event.isShiftPressed(), false, event.isCtrlPressed());
+  return result;
+}
+
+// The shapes made by one drag from end to end
+static bool isStraightShape(TTool *tool) {
+  if (tool->getName() != T_Geometric) return false;
+  TPropertyGroup *group = tool->getProperties(0);
+  TEnumProperty *shape =
+      group ? dynamic_cast<TEnumProperty *>(group->getProperty("Shape:"))
+            : nullptr;
+  return shape && shape->getValue() == L"Line";
+}
+
 //-----------------------------------------------------------------------------
 void SceneViewer::onMove(const TMouseEvent &event) {
   if (m_freezedStatus != NO_FREEZED) return;
@@ -723,7 +746,17 @@ void SceneViewer::onMove(const TMouseEvent &event) {
     }
     tool->setViewer(this);
     TPointD worldPos = winToWorld(curPos);
-    TPointD pos      = tool->getMatrix().inv() * worldPos;
+    if (AtritoPerspective::instance()->isFollowing()) {
+      TPointD from, to, newTo;
+      AtritoPerspective *guides = AtritoPerspective::instance();
+      const bool knew           = guides->strokeTarget(from, to);
+      worldPos = guides->followStroke(
+          worldPos, 1 / std::sqrt(std::abs(getViewMatrix().det())));
+      // the line to the vanishing point is out of what the tool draws again
+      if (guides->strokeTarget(from, newTo) && (!knew || !(newTo == to)))
+        GLInvalidateAll();
+    }
+    TPointD pos = tool->getMatrix().inv() * worldPos;
 
     LocatorPopup *locator = TApp::instance()->getActiveLocator();
     if (!m_isLocator && locator) {
@@ -744,8 +777,8 @@ void SceneViewer::onMove(const TMouseEvent &event) {
     if (m_tabletEvent &&
         (m_tabletState == OnStroke || m_tabletState == StartStroke) &&
         m_tabletMove) {
-      if (m_toolSwitched) tool->leftButtonDown(pos, event);
-      tool->leftButtonDrag(pos, event);
+      if (m_toolSwitched) tool->leftButtonDown(pos, strokeEvent(tool, event));
+      tool->leftButtonDrag(pos, strokeEvent(tool, event));
       m_tabletState = OnStroke;
     }
 
@@ -754,8 +787,8 @@ void SceneViewer::onMove(const TMouseEvent &event) {
       // event!
       //      if (m_buttonClicked && !m_toolSwitched) tool->leftButtonDrag(pos,
       //      event);
-      if (m_toolSwitched) tool->leftButtonDown(pos, event);
-      tool->leftButtonDrag(pos, event);
+      if (m_toolSwitched) tool->leftButtonDown(pos, strokeEvent(tool, event));
+      tool->leftButtonDrag(pos, strokeEvent(tool, event));
       m_mouseState = OnStroke;
     } else if (m_pressure == 0.0) {
       tool->mouseMove(pos, event);
@@ -930,6 +963,17 @@ void SceneViewer::onPress(const TMouseEvent &event) {
   // POSSIBILE EMBOLO";
   TPointD pos = tool->getMatrix().inv() * winToWorld(m_pos);
 
+  // Atrito Studio: the stroke follows the perspective, unless Alt is pressed
+  AtritoPerspective::instance()->endStroke();
+  if ((m_mouseButton == Qt::LeftButton ||
+       (m_tabletEvent && m_tabletState == Touched)) &&
+      !event.isAltPressed() && !event.isShiftPressed() &&
+      !event.isCtrlPressed()) {
+    const bool isLine = isStraightShape(tool);
+    if (tool->getName() == T_Brush || isLine)
+      AtritoPerspective::instance()->startStroke(winToWorld(m_pos), isLine);
+  }
+
   TObjectHandle *objHandle = TApp::instance()->getCurrentObject();
   if (tool->getToolType() & TTool::LevelTool && !objHandle->isSpline()) {
     pos.x /= m_dpiScale.x;
@@ -941,12 +985,12 @@ void SceneViewer::onPress(const TMouseEvent &event) {
     TApp::instance()->getCurrentTool()->setToolBusy(true);
     tool->setCanUndo(false);
     m_tabletState = StartStroke;
-    tool->leftButtonDown(pos, event);
+    tool->leftButtonDown(pos, strokeEvent(tool, event));
   } else if (m_mouseButton == Qt::LeftButton) {
     m_mouseState = StartStroke;
     TApp::instance()->getCurrentTool()->setToolBusy(true);
     tool->setCanUndo(false);
-    tool->leftButtonDown(pos, event);
+    tool->leftButtonDown(pos, strokeEvent(tool, event));
   }
   if (m_mouseButton == Qt::RightButton) tool->rightButtonDown(pos, event);
 }
@@ -1097,7 +1141,14 @@ void SceneViewer::onRelease(const TMouseEvent &event) {
   tool->setViewer(this);
 
   {
-    TPointD pos = tool->getMatrix().inv() * winToWorld(m_lastMousePos);
+    TPointD worldPos = winToWorld(m_lastMousePos);
+    if (AtritoPerspective::instance()->isFollowing()) {
+      worldPos = AtritoPerspective::instance()->followStroke(
+          worldPos, 1 / std::sqrt(std::abs(getViewMatrix().det())));
+      AtritoPerspective::instance()->endStroke();
+      GLInvalidateAll();
+    }
+    TPointD pos = tool->getMatrix().inv() * worldPos;
 
     TObjectHandle *objHandle = TApp::instance()->getCurrentObject();
     if (tool->getToolType() & TTool::LevelTool && !objHandle->isSpline()) {

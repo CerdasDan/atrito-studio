@@ -31,6 +31,11 @@ void ColumnFan::setDimensions(int unfolded, int cameraColumn) {
 //-----------------------------------------------------------------------------
 
 void ColumnFan::update() {
+  auto sizeOf     = [this](int c) {
+    std::map<int, int>::const_iterator it = m_sizes.find(c);
+    return it == m_sizes.end() ? m_unfolded : it->second;
+  };
+  int lastSize    = m_unfolded;
   int lastPos     = -m_unfolded;
   bool lastActive = true;
   bool lastVisible = true;
@@ -41,20 +46,21 @@ void ColumnFan::update() {
     bool active  = m_columns[i].m_active;
     if (lastVisible) {
       if (lastActive)
-        lastPos += m_unfolded;
+        lastPos += lastSize;
       else if (active)
         lastPos += m_folded;
     }
     m_columns[i].m_pos = lastPos;
     lastActive         = active;
     lastVisible        = visible;
+    lastSize           = sizeOf(i);
   }
-  m_firstFreePos = lastPos + (lastVisible ? (lastActive ? m_unfolded : m_folded) : 0);
+  m_firstFreePos = lastPos + (lastVisible ? (lastActive ? lastSize : m_folded) : 0);
   m_table.clear();
   for (i = 0; i < m; i++) {
     int pos = -1;
     if (m_columns[i].m_active && isVisible(i))
-      pos = m_columns[i].m_pos + m_unfolded - 1;
+      pos = m_columns[i].m_pos + sizeOf(i) - 1;
     else if (i + 1 < m && m_columns[i + 1].m_active)
       pos = m_columns[i + 1].m_pos - 1;
     else if (i + 1 == m)
@@ -118,7 +124,7 @@ void ColumnFan::activate(int col) {
     for (i = m - 1; i >= 0 && m_columns[i].m_active && m_columns[i].m_visible; i--) {
     }
     i++;
-    if (i < m && m_merged.empty()) {
+    if (i < m && m_merged.empty() && m_sizes.empty()) {
       m = i;
       m_columns.erase(m_columns.begin() + i, m_columns.end());
     }
@@ -169,7 +175,7 @@ void ColumnFan::show(int col) {
          i--) {
     }
     i++;
-    if (i < m && m_merged.empty()) {
+    if (i < m && m_merged.empty() && m_sizes.empty()) {
       m = i;
       m_columns.erase(m_columns.begin() + i, m_columns.end());
     }
@@ -205,6 +211,29 @@ bool ColumnFan::setMergedColumns(const std::map<int, int> &merged,
     while ((int)m_columns.size() < columnCount) m_columns.push_back(Column());
   update();
   return true;
+}
+
+//-----------------------------------------------------------------------------
+
+bool ColumnFan::setSizes(const std::map<int, int> &sizes, int columnCount) {
+  if (sizes == m_sizes &&
+      (sizes.empty() || (int)m_columns.size() >= columnCount))
+    return false;
+  m_sizes = sizes;
+  if (!sizes.empty())
+    while ((int)m_columns.size() < columnCount) m_columns.push_back(Column());
+  update();
+  return true;
+}
+
+//-----------------------------------------------------------------------------
+
+int ColumnFan::getSize(int col) const {
+  col = getShownColumn(col);
+  if (!isActive(col)) return m_folded;
+  if (col < 0) return m_cameraColumnDim;
+  std::map<int, int>::const_iterator it = m_sizes.find(col);
+  return it == m_sizes.end() ? m_unfolded : it->second;
 }
 
 //-----------------------------------------------------------------------------
@@ -301,6 +330,7 @@ void ColumnFan::loadVisibilityData(TIStream &is) {
 
 void ColumnFan::rollLeftFoldedState(int index, int count) {
   m_merged.clear();  // to be set again
+  m_sizes.clear();
   assert(index >= 0);
   int columnCount = m_columns.size();
   if (!columnCount) return; // Nothing to role
@@ -337,6 +367,7 @@ void ColumnFan::rollLeftFoldedState(int index, int count) {
 
 void ColumnFan::rollRightFoldedState(int index, int count) {
   m_merged.clear();  // to be set again
+  m_sizes.clear();
   assert(index >= 0);
 
   int columnCount = m_columns.size();
@@ -374,6 +405,7 @@ void ColumnFan::rollRightFoldedState(int index, int count) {
 
 void ColumnFan::shiftFoldedStates(int col, int shift) {
   m_merged.clear();  // to be set again
+  m_sizes.clear();
   if (col < 0 || !m_columns.size()) return;
 
   if (shift > 0) {

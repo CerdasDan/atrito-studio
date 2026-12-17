@@ -705,7 +705,7 @@ void StartupPopup::onCreateButton() {
       ;
     }
   }
-  CommandManager::instance()->execute(MI_NewScene);
+  if (!IoCmd::newScene()) return;
   TApp::instance()->getCurrentScene()->getScene()->setScenePath(scenePath);
   TDimensionD size =
       TDimensionD(m_widthFld->getValue(), m_heightFld->getValue());

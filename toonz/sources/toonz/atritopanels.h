@@ -11,6 +11,7 @@
 #include <vector>
 
 class AtritoButton;
+class AtritoPerspective;
 class SceneViewer;
 class ToolOptions;
 class TPaletteHandle;
@@ -36,6 +37,7 @@ public:
     QString m_id, m_name;
     double m_size;
     int m_number;  // of its shortcut, or 0
+    QString m_kind;   // of layer
   };
 
   PresetList(QWidget *parent);
@@ -114,10 +116,20 @@ protected:
 
 private:
   void build();
+  void buildCamera(QWidget *content, QVBoxLayout *main);
+  void buildPerspective(QWidget *content, QVBoxLayout *main);
+  void buildMove(QWidget *content, QVBoxLayout *main);
+  void planeChoice(QVBoxLayout *layout,
+                   std::function<bool(AtritoPerspective *)> isUseful);
   void addProperty(QVBoxLayout *layout, TProperty *property, bool minimum = false);
   void addSlider(QVBoxLayout *layout, const QString &text, double min,
                  double max, bool integer, bool curved,
-                 std::function<double()> get, std::function<void(double)> set);
+                 std::function<double()> get, std::function<void(double)> set,
+                 const QString &suffix = QString());
+  //! Two numbers side by side
+  void addPair(QVBoxLayout *layout, const QString &nameA, const QString &nameB,
+               std::function<double()> getA, std::function<void(double)> setA,
+               std::function<double()> getB, std::function<void(double)> setB);
   void changed(TProperty *property);
   void openDialog(const char *which, QWidget *from);
   void presetMenu(const QString &id, const QPoint &globalPos);
@@ -127,6 +139,7 @@ private:
 public slots:
   void onToolSwitched();
   void refresh();
+  void refreshPosition();
   void choosePreset(const QString &id);
   void chooseFavorite(int index);
 };
@@ -165,8 +178,9 @@ class ViewerBar final : public QWidget {
   Q_OBJECT
 
   SceneViewer *m_viewer;
-  QLabel *m_sizeLabel;
-  AtritoButton *m_flipButton, *m_moreButton;
+  AtritoButton *m_flipButton, *m_moreButton, *m_fitButton, *m_throughButton,
+      *m_snapButton, *m_guidesButton;
+  std::vector<AtritoButton *> m_drawingButtons, m_cameraButtons;
 
 public:
   ViewerBar(QWidget *parent, SceneViewer *viewer);
@@ -206,6 +220,30 @@ private:
 
 private slots:
   void search();
+};
+
+//=============================================================================
+// InfoBar
+//-----------------------------------------------------------------------------
+// Atrito Studio: the line at the bottom of the window. What the tool in use
+// does, where the pen is, the zoom, the size of the video and the last save.
+
+class InfoBar final : public QWidget {
+  Q_OBJECT
+
+  SceneViewer *m_viewer;
+  QString m_hint, m_position, m_zoom, m_size, m_saved;
+
+public:
+  InfoBar(QWidget *parent);
+
+protected:
+  void paintEvent(QPaintEvent *) override;
+  bool eventFilter(QObject *object, QEvent *e) override;
+
+private slots:
+  void onViewerChanged();
+  void refresh();
 };
 
 #endif  // ATRITOPANELS_INCLUDED

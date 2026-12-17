@@ -847,7 +847,8 @@ bool EditTool::doesApply() const {
       TTool::getApplication()->getCurrentObject()->getObjectId();
   if (objId.isColumn()) {
     TXshColumn *column = xsh->getColumn(objId.getIndex());
-    if (column && (column->getSoundColumn() || column->getFolderColumn()))
+    if (column && (column->getSoundColumn() ||
+                   (column->getFolderColumn() && !column->isAnimationFolder())))
       return false;
   }
   return true;
@@ -1895,7 +1896,8 @@ QString EditTool::updateEnabled(int rowIndex, int columnIndex) {
   TXshColumn *column = xsh->getColumn(objId.getIndex());
 
   // disable if the column is empty
-  if (!column || column->isEmpty()) return (enable(false), QString());
+  if (!column || (column->isEmpty() && !column->isAnimationFolder()))
+    return (enable(false), QString());
 
   if (column->getSoundColumn())
     return (enable(false),
@@ -1906,7 +1908,7 @@ QString EditTool::updateEnabled(int rowIndex, int columnIndex) {
             QObject::tr(
                 "Note columns can only be edited in the xsheet or timeline."));
 
-  else if (column->getFolderColumn())
+  else if (column->getFolderColumn() && !column->isAnimationFolder())
     return (enable(false),
             QObject::tr("It is not possible to edit the folder column."));
 

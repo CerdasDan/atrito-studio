@@ -89,6 +89,8 @@
 #include <QMainWindow>
 
 #include "sceneviewer.h"
+#include "atritoscene.h"
+#include "tools/atritoperspective.h"
 
 TEnv::IntVar ShowSceneOverlay("ShowSceneOverlay", 1);
 
@@ -299,6 +301,9 @@ ToggleCommandHandler safeAreaToggle(MI_SafeArea, false);
 ToggleCommandHandler rasterizePliToggle(MI_RasterizePli, false);
 ToggleCommandHandler symmetryGuideToggle(MI_ShowSymmetryGuide, false);
 ToggleCommandHandler perspectiveGridsToggle(MI_ShowPerspectiveGrids, false);
+ToggleCommandHandler perspectiveGuidesToggle(MI_PerspectiveGuides, true);
+ToggleCommandHandler perspectiveSnapToggle(MI_PerspectiveSnap, true);
+ToggleCommandHandler cameraPathToggle(MI_CameraPath, true);
 
 ToggleCommandHandler viewClcToggle("MI_ViewColorcard", false);
 ToggleCommandHandler viewCameraToggle("MI_ViewCamera", false);
@@ -1547,6 +1552,13 @@ static bool check_framebuffer_status() {
 
 //-----------------------------------------------------------------------------
 
+bool SceneViewer::hasPaper() const {
+  return isOneBitTheme() && m_referenceMode == NORMAL_REFERENCE &&
+         !is3DView() && m_previewMode == NO_PREVIEW;
+}
+
+//-----------------------------------------------------------------------------
+
 void SceneViewer::drawCameraStand() {
   GLint e = glGetError();
   check_framebuffer_status();
@@ -1590,7 +1602,13 @@ void SceneViewer::drawCameraStand() {
   if (m_drawEditingLevel == false && viewClcToggle.getStatus() &&
       !m_drawCameraTest) {
     glPushMatrix();
-    tglMultMatrix(m_drawCameraAff);
+    if (hasPaper()) {
+      // the paper stays in its place, whatever the camera does
+      tglMultMatrix(getViewMatrix());
+      const double paper = AtritoScene::extras().m_paper;
+      glScaled(paper, paper, 1);
+    } else
+      tglMultMatrix(m_drawCameraAff);
     glEnable(GL_BLEND);
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     ViewerDraw::drawColorcard(m_visualSettings.m_colorMask);
@@ -1790,10 +1808,21 @@ void SceneViewer::drawOverlay() {
       if (m_draw3DMode)
         ViewerDraw::draw3DCamera(f, m_minZ, m_phi3D);
       else {
+        TTool *tool = app->getCurrentTool()->getTool();
+        if (hasPaper()) {
+          glPushMatrix();
+          tglMultMatrix(getViewMatrix());
+          m_pixelSize = sqrt(tglGetPixelSize2()) * getDevPixRatio();
+          ViewerDraw::drawPaper(m_pixelSize, AtritoScene::extras().m_paper);
+          glPopMatrix();
+        }
         glPushMatrix();
         tglMultMatrix(m_drawCameraAff);
         m_pixelSize = sqrt(tglGetPixelSize2()) * getDevPixRatio();
-        ViewerDraw::drawCamera(f, m_pixelSize);
+        // the camera tool draws its own frame
+        if (!tool || tool->getName() != T_Camera || !isOneBitTheme() ||
+            (f & ViewerDraw::CAMERA_REFERENCE))
+          ViewerDraw::drawCamera(f, m_pixelSize);
         glPopMatrix();
       }
     }
@@ -1848,7 +1877,8 @@ void SceneViewer::drawOverlay() {
         !is3DView()) {
       glPushMatrix();
       tglMultMatrix(m_drawCameraAff);
-      ViewerDraw::drawSafeArea();
+      m_pixelSize = sqrt(tglGetPixelSize2()) * getDevPixRatio();
+      ViewerDraw::drawSafeArea(m_pixelSize);
       glPopMatrix();
     }
 
@@ -1919,10 +1949,22 @@ void SceneViewer::drawOverlay() {
   TTool *tool         = app->getCurrentTool()->getTool();
   TXshSimpleLevel *sl = app->getCurrentLevel()->getSimpleLevel();
 
+  // Atrito Studio: the guides of the perspective, over the paper
+  if (AtritoPerspective::instance()->isShown() && !m_draw3DMode) {
+    ToonzScene *scene = app->getCurrentScene()->getScene();
+    glPushMatrix();
+    tglMultMatrix(getViewMatrix());
+    AtritoPerspective::instance()->drawGuides(
+        TScale(scene->getPaperScale()) *
+            scene->getCurrentCamera()->getStageRect(),
+        sqrt(tglGetPixelSize2()) * getDevPixRatio());
+    glPopMatrix();
+  }
+
   TTool *perspectiveTool =
       TTool::getTool(T_PerspectiveGrid, TTool::VectorImage);
   if (tool && perspectiveTool &&
-      (ShowPerspectiveGrids || tool == perspectiveTool)) {
+      tool == perspectiveTool) {
     glPushMatrix();
     if (m_draw3DMode) {
       mult3DMatrix();
@@ -3011,6 +3053,16 @@ void SceneViewer::swapCompared() {
 
 //-----------------------------------------------------------------------------
 
+void SceneViewer::fitToPaper() {
+  m_fitScale = isCameraView() ? 1 : AtritoScene::extras().m_paper;
+  m_fitStage = !isCameraView();
+  fitToCamera();
+  m_fitScale = 1;
+  m_fitStage = false;
+}
+
+//-----------------------------------------------------------------------------
+
 void SceneViewer::fitToCamera() {
   // Reset the view scale to 1:1.
   bool tempIsFlippedX = m_isFlippedX;
@@ -3028,9 +3080,14 @@ void SceneViewer::fitToCamera() {
   double cameraZ          = camera->getZ(frame);
   TAffine cameraAff =
       getViewMatrix() * cameraPlacement * TScale((1000 + cameraZ) / 1000);
+  if (m_fitStage) cameraAff = getViewMatrix();
 
   QRect viewRect    = rect();
-  TRectD cameraRect = ViewerDraw::getCameraRect();
+  TRectD cameraRect = TScale(m_fitScale) * ViewerDraw::getCameraRect();
+  // room for the handles of the camera tool
+  TTool *tool = TApp::instance()->getCurrentTool()->getTool();
+  if (tool && tool->getName() == T_Camera && !isCameraView() && !m_fitStage)
+    cameraRect = cameraRect.enlarge(cameraRect.getLy() * 0.13);
   TPointD P00       = cameraAff * cameraRect.getP00();
   TPointD P10       = cameraAff * cameraRect.getP10();
   TPointD P01       = cameraAff * cameraRect.getP01();

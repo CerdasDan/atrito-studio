@@ -122,6 +122,7 @@ public:
 protected:
   void showEvent(QShowEvent *) override;
   void closeEvent(QCloseEvent *) override;
+  bool event(QEvent *) override;
   void readSettings(const QString &layoutFileName);
   void writeSettings();
 

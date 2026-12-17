@@ -1,5 +1,2 @@
 room1.ini
-room3.ini
-room4.ini
-room2.ini
-room5.ini
+room7.ini

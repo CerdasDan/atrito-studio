@@ -124,6 +124,10 @@ class SceneViewer final : public TTool::Viewer,
   QPointF m_undoPoint;
   double m_scaleFactor;    // used for zoom gesture
   double m_rotationDelta;  // used for rotate gesture
+  // Atrito Studio: see fitToPaper()
+  double m_fitScale = 1;
+  bool m_fitStage   = false;
+  bool hasPaper() const;
   int m_referenceMode;
   int m_previewMode;
   bool m_isMouseEntered, m_forceGlFlush;
@@ -270,6 +274,8 @@ public:
   }
 
   bool is3DView() const override;
+  //! What the camera sees, always still on the screen
+  bool isCameraView() const { return m_referenceMode == CAMERA_REFERENCE; }
   TDimension getViewportSize() const { return TDimension(width(), height()); }
 
   void invalidateAll() override;
@@ -479,6 +485,8 @@ public slots:
 
   void onButtonPressed(FlipConsole::EGadget button);
   void fitToCamera();
+  //! Shows the whole paper, video and margins
+  void fitToPaper();
   void fitToCameraOutline();
   void swapCompared();
   void regeneratePreviewFrame();

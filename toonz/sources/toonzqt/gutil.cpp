@@ -483,6 +483,38 @@ bool isOneBitTheme() {
       .startsWith("Atrito");
 }
 
+const AtritoLook &atritoLook() {
+  static const AtritoLook gray = {
+      "#cfcfcf", "#111111", "#f7f7f7", "#878787", "#ffffff", "#4a4a4a",
+      "#111111", "#1a1a1a", "#4d4d4d", "#828282", "#242424", "#8f8f8f",
+      "#848484", "#a6a6a6", "#767676", "#b5b5b5"};
+  static const AtritoLook graphite = {
+      "#353535", "#f2f2f2", "#5f5f5f", "#181818", "#1f1f1f", "#bdbdbd",
+      "#0d0d0d", "#0a0a0a", "#5a5a5a", "#858585", "#2e2e2e", "#1d1d1d",
+      "#232323", "#262626", "#808080", "#4a4a4a"};
+  return Preferences::instance()->getIconTheme() ? gray : graphite;
+}
+
+void drawAtritoDesk(QPainter &p, const QWidget *widget, const QRect &rect) {
+  const AtritoLook &look = atritoLook();
+  QImage tile(4, 4, QImage::Format_RGB32);
+  for (int y = 0; y < 4; y++)
+    for (int x = 0; x < 4; x++)
+      tile.setPixelColor(x, y, (x / 2 + y / 2) % 2 ? look.desk1 : look.desk2);
+  p.setBrushOrigin(-widget->mapTo(widget->window(), QPoint(0, 0)));
+  p.fillRect(rect, QBrush(tile));
+}
+
+void drawAtritoWindow(QPainter &p, const QRect &r) {
+  const AtritoLook &look = atritoLook();
+  p.fillRect(r, look.outline);
+  p.fillRect(r.adjusted(1, 1, -1, -1), look.shade);
+  p.fillRect(r.adjusted(1, 1, -2, -2), look.light);
+  p.fillRect(r.adjusted(2, 2, -2, -2), look.body);
+}
+
+//-----------------------------------------------------------------------------
+
 QImage swapBlackAndWhite(const QImage &input) {
   if (input.isNull()) return QImage();
   QImage image = input.convertToFormat(QImage::Format_ARGB32);

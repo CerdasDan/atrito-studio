@@ -13,6 +13,8 @@
 
 // Qt includes
 #include <QAction>
+#include <QHash>
+#include <QImage>
 #include <QMouseEvent>
 #include <QPainter>
 
@@ -20,27 +22,104 @@
 
 namespace Atrito {
 
-QColor inkColor() {
-  return Preferences::instance()->getIconTheme() ? Qt::black : Qt::white;
-}
+QColor inkColor() { return atritoLook().ink; }
 
 QColor paperColor() {
-  const bool dark = !Preferences::instance()->getIconTheme();
-  if (isOneBitTheme()) return dark ? Qt::black : Qt::white;
-  return dark ? QColor(56, 56, 56) : QColor(224, 224, 224);
+  if (isOneBitTheme()) return atritoLook().body;
+  return Preferences::instance()->getIconTheme() ? QColor(224, 224, 224)
+                                                 : QColor(56, 56, 56);
 }
 
 QColor hoverColor() {
-  return Preferences::instance()->getIconTheme() ? QColor(0xd4, 0xd4, 0xd4)
-                                                 : QColor(0x38, 0x38, 0x38);
+  return Preferences::instance()->getIconTheme() ? QColor(0xe2, 0xe2, 0xe2)
+                                                 : QColor(0x45, 0x45, 0x45);
 }
+
+QColor activeColor() { return atritoLook().active; }
 
 void drawFrame(QPainter &p, const QRect &rect, const QColor &color) {
   const int x = rect.x(), y = rect.y(), w = rect.width(), h = rect.height();
-  p.fillRect(x, y - 2, w, 2, color);
-  p.fillRect(x, y + h, w, 2, color);
+  p.fillRect(x - 2, y - 2, w + 4, 2, color);
+  p.fillRect(x - 2, y + h, w + 4, 2, color);
   p.fillRect(x - 2, y, 2, h, color);
   p.fillRect(x + w, y, 2, h, color);
+}
+
+void drawRaised(QPainter &p, const QRect &r, const QColor &color) {
+  const AtritoLook &look = atritoLook();
+  const bool dark        = color == look.title;
+  p.fillRect(r, dark ? QColor(Qt::black) : look.outline);
+  p.fillRect(r.adjusted(1, 1, -1, -1), dark ? look.titleShade : look.shade);
+  // the corners are cut in steps, as the light comes from the top left
+  for (int i = 0; i < 2; i++) {
+    const QRect a = r.adjusted(1 + i, 1 + i, -2 - i, -2 - i);
+    p.fillRect(a.left(), a.top(), a.width(), 1,
+               dark ? look.titleLight : look.light);
+    p.fillRect(a.left(), a.top(), 1, a.height(),
+               dark ? look.titleLight : look.light);
+  }
+  p.fillRect(r.adjusted(3, 3, -3, -3), color);
+}
+
+void drawRaised(QPainter &p, const QRect &r) {
+  drawRaised(p, r, atritoLook().body);
+}
+
+void drawPressed(QPainter &p, const QRect &r) {
+  p.fillRect(r, Qt::black);
+  p.fillRect(r.adjusted(1, 1, -1, -1), atritoLook().active);
+}
+
+void drawWell(QPainter &p, const QRect &r) {
+  const AtritoLook &look = atritoLook();
+  p.fillRect(r, look.light);
+  p.fillRect(r.adjusted(0, 0, -1, -1), look.shade);
+  p.fillRect(r.adjusted(1, 1, -1, -1), Qt::black);
+  p.fillRect(r.adjusted(2, 2, -1, -1), look.well);
+}
+
+void drawLamp(QPainter &p, const QPoint &center) {
+  p.fillRect(center.x() - 3, center.y() - 3, 7, 7, Yellow);
+}
+
+void drawArrow(QPainter &p, const QPoint &c, bool down, const QColor &color) {
+  for (int i = 0; i < 5; i++)
+    if (down)
+      p.fillRect(c.x() - 4 + i, c.y() - 2 + i, 9 - 2 * i, 1, color);
+    else
+      p.fillRect(c.x() - 2 + i, c.y() - 4 + i, 1, 9 - 2 * i, color);
+}
+
+QPixmap pixelIcon(const QString &name, const QColor &color, int pixel) {
+  static QHash<QString, QPixmap> cache;
+  const QString key = name + color.name() + QString::number(pixel);
+  auto it           = cache.find(key);
+  if (it != cache.end()) return it.value();
+  QImage grid(20, 20, QImage::Format_ARGB32_Premultiplied);
+  grid.fill(Qt::transparent);
+  if (name == "camera") {
+    QPainter p(&grid);
+    p.fillRect(2, 8, 11, 9, color);
+    p.fillRect(14, 11, 1, 3, color);
+    p.fillRect(15, 10, 1, 5, color);
+    p.fillRect(16, 9, 2, 7, color);
+    for (int x : {3, 9}) {
+      p.fillRect(x, 3, 3, 5, color);
+      p.fillRect(x - 1, 4, 5, 3, color);
+    }
+  } else {
+    const QImage image =
+        generateIconImage(name, 1.0, QSize(20, 20))
+            .scaled(20, 20, Qt::IgnoreAspectRatio, Qt::SmoothTransformation)
+            .convertToFormat(QImage::Format_ARGB32);
+    for (int y = 0; y < image.height(); y++)
+      for (int x = 0; x < image.width(); x++)
+        if (qAlpha(image.pixel(x, y)) > 115) grid.setPixelColor(x, y, color);
+  }
+  const QPixmap result = QPixmap::fromImage(grid.scaled(
+      20 * pixel, 20 * pixel, Qt::IgnoreAspectRatio, Qt::FastTransformation));
+  cache.insert(key, result);
+  return result;
 }
 
 }  // namespace Atrito
@@ -50,7 +129,7 @@ void drawFrame(QPainter &p, const QRect &rect, const QColor &color) {
 //-----------------------------------------------------------------------------
 
 AtritoButton::AtritoButton(const QString &text, QWidget *parent)
-    : QAbstractButton(parent), m_filled(false), m_double(false), m_hover(false) {
+    : QAbstractButton(parent), m_filled(false), m_hover(false) {
   setText(text);
   setFont(Atrito::textFont(14));
   setFocusPolicy(Qt::NoFocus);
@@ -105,19 +184,14 @@ void AtritoButton::setFilled(bool on) {
   update();
 }
 
-void AtritoButton::setDoubleFrame(bool on) {
-  m_double = on;
-  updateGeometry();
-  update();
-}
-
 //-----------------------------------------------------------------------------
 
 QSize AtritoButton::sizeHint() const {
-  const int frame = m_double ? 12 : 4;
-  if (!m_icon.isEmpty()) return QSize(34 + frame, 28 + frame);
-  return QSize(fontMetrics().horizontalAdvance(text()) + 24 + frame,
-               26 + frame);
+  if (!m_icon.isEmpty()) return QSize(36, 30);
+  // room for the lamp, even when it is off
+  return QSize(fontMetrics().horizontalAdvance(text()) +
+                   (isCheckable() ? 42 : 26),
+               30);
 }
 
 QSize AtritoButton::minimumSizeHint() const {
@@ -130,33 +204,39 @@ QSize AtritoButton::minimumSizeHint() const {
 
 void AtritoButton::paintEvent(QPaintEvent *) {
   QPainter p(this);
-  const bool on    = m_filled || isChecked() || isDown();
-  const QColor ink = isEnabled() ? Atrito::inkColor() : QColor(0x75, 0x75, 0x75);
-  const QColor paper = Atrito::paperColor();
-  QRect box          = rect().adjusted(2, 2, -2, -2);
-  if (m_double) {
-    p.fillRect(rect(), ink);
-    p.fillRect(rect().adjusted(2, 2, -2, -2), paper);
-    // the corners of the inner frame are joined to the outer one
-    for (int i = 0; i < 4; i++)
-      p.fillRect(i & 1 ? width() - 6 : 2, i & 2 ? height() - 6 : 2, 4, 4, ink);
-    box = rect().adjusted(6, 6, -6, -6);
-  }
-  p.fillRect(box, on ? ink : (m_hover && isEnabled()) ? Atrito::hoverColor()
-                                                      : paper);
-  Atrito::drawFrame(p, box, ink);
+  const AtritoLook &look = atritoLook();
+  const bool on          = isChecked() || isDown();
+  if (on)
+    Atrito::drawPressed(p, rect());
+  else
+    Atrito::drawRaised(p, rect(),
+                       m_filled                   ? look.title
+                       : (m_hover && isEnabled()) ? Atrito::hoverColor()
+                                                  : look.body);
 
-  const QColor fg = on ? paper : ink;
+  const QColor fg = !isEnabled()     ? look.off
+                    : on || m_filled ? QColor(Qt::white)
+                                     : look.ink;
   if (!m_icon.isEmpty()) {
     p.setRenderHint(QPainter::Antialiasing);
-    const QPointF center = QRectF(box).center();
+    const QPointF center = QRectF(rect()).center();
     p.translate(center.x() - 7, center.y() - 7);
     p.scale(14 / 16.0, 14 / 16.0);
     p.fillPath(m_icon, fg);
     return;
   }
   p.setPen(fg);
-  p.drawText(box, Qt::AlignCenter | Qt::TextSingleLine, text());
+  QRect area = rect();
+  if (isChecked() && isEnabled()) {
+    const int textWidth = fontMetrics().horizontalAdvance(text());
+    const int left      = (width() - textWidth - 15) / 2;
+    if (left >= 4) {
+      Atrito::drawLamp(p, QPoint(left + 3, height() / 2));
+      area.setLeft(left + 15);
+      area.setWidth(textWidth + 2);
+    }
+  }
+  p.drawText(area, Qt::AlignCenter | Qt::TextSingleLine, text());
 }
 
 void AtritoButton::enterEvent(QEvent *) {
@@ -182,25 +262,36 @@ AtritoSlider::AtritoSlider(QWidget *parent) : QAbstractSlider(parent) {
 
 void AtritoSlider::paintEvent(QPaintEvent *) {
   QPainter p(this);
-  const QColor ink = isEnabled() ? Atrito::inkColor() : QColor(0x75, 0x75, 0x75);
-  const QColor paper = Atrito::paperColor();
-  const int y        = height() / 2;
-  p.fillRect(0, y - 4, width(), 8, ink);
-  p.fillRect(2, y, width() - 4, 1, paper);
-
-  const double ratio = maximum() > minimum() ? (value() - minimum()) /
-                                                   (double)(maximum() - minimum())
-                                             : 0;
-  const QRect handle((int)(ratio * (width() - 14) + 0.5), y - 11, 14, 22);
-  p.fillRect(handle, ink);
-  p.fillRect(handle.adjusted(2, 2, -2, -2), paper);
-  p.fillRect(handle.x() + 6, y - 5, 2, 10, ink);
+  const AtritoLook &look = atritoLook();
+  const QRect well       = rect().adjusted(0, (height() - 18) / 2, 0, 0)
+                         .intersected(QRect(0, (height() - 18) / 2, width(), 18));
+  Atrito::drawWell(p, well);
+  // a bar of blocks, as many as fit
+  const QRect area  = well.adjusted(4, 4, -3, -3);
+  const int count   = std::max(1, (area.width() + 2) / 12);
+  const double step = (area.width() + 2) / double(count);
+  const double ratio =
+      maximum() > minimum()
+          ? (value() - minimum()) / (double)(maximum() - minimum())
+          : 0;
+  const int full = value() > minimum()
+                       ? std::max(1, (int)(ratio * count + 0.5))
+                       : 0;
+  for (int i = 0; i < full; i++) {
+    const int x0 = area.x() + (int)(i * step + 0.5);
+    const int x1 = area.x() + (int)((i + 1) * step + 0.5) - 2;
+    const bool last = i == full - 1 && !Preferences::instance()->getIconTheme();
+    p.fillRect(x0, area.y(), x1 - x0, area.height(),
+               !isEnabled() ? look.off
+               : last       ? Atrito::Yellow
+                            : look.ink);
+  }
 }
 
 //-----------------------------------------------------------------------------
 
 void AtritoSlider::follow(int x) {
-  const double ratio = qBound(0.0, (x - 7) / (double)qMax(1, width() - 14), 1.0);
+  const double ratio = qBound(0.0, (x - 4) / (double)qMax(1, width() - 8), 1.0);
   setSliderPosition(minimum() + (int)(ratio * (maximum() - minimum()) + 0.5));
   update();
 }
@@ -222,4 +313,90 @@ void AtritoSlider::mouseReleaseEvent(QMouseEvent *) {
 void AtritoSlider::changeEvent(QEvent *e) {
   QAbstractSlider::changeEvent(e);
   update();
+}
+
+//=============================================================================
+// AtritoChoice
+//-----------------------------------------------------------------------------
+
+AtritoChoice::AtritoChoice(const QString &text, QWidget *parent)
+    : QAbstractButton(parent), m_down(true), m_hover(false) {
+  setText(text);
+  setFont(Atrito::textFont(14));
+  setFocusPolicy(Qt::NoFocus);
+  setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+}
+
+void AtritoChoice::setArrowDown(bool on) {
+  m_down = on;
+  update();
+}
+
+void AtritoChoice::paintEvent(QPaintEvent *) {
+  QPainter p(this);
+  const AtritoLook &look = atritoLook();
+  Atrito::drawRaised(p, rect(),
+                     m_hover && isEnabled() ? Atrito::hoverColor() : look.body);
+  const QColor fg = isEnabled() ? look.ink : look.off;
+  p.setPen(fg);
+  const QRect area = rect().adjusted(11, 0, -26, 0);
+  p.drawText(area, Qt::AlignVCenter | Qt::AlignLeft | Qt::TextSingleLine,
+             fontMetrics().elidedText(text(), Qt::ElideRight, area.width()));
+  Atrito::drawArrow(p, QPoint(width() - 16, height() / 2), m_down, fg);
+}
+
+void AtritoChoice::enterEvent(QEvent *) {
+  m_hover = true;
+  update();
+}
+
+void AtritoChoice::leaveEvent(QEvent *) {
+  m_hover = false;
+  update();
+}
+
+//=============================================================================
+// AtritoCheck
+//-----------------------------------------------------------------------------
+
+AtritoCheck::AtritoCheck(const QString &text, QWidget *parent)
+    : QAbstractButton(parent) {
+  setText(text);
+  setCheckable(true);
+  setFont(Atrito::textFont(14));
+  setFocusPolicy(Qt::NoFocus);
+  QSizePolicy policy(QSizePolicy::Expanding, QSizePolicy::Minimum);
+  policy.setHeightForWidth(true);
+  setSizePolicy(policy);
+}
+
+QSize AtritoCheck::sizeHint() const {
+  return QSize(fontMetrics().horizontalAdvance(text()) + 28, 24);
+}
+
+int AtritoCheck::heightForWidth(int width) const {
+  return std::max(24, fontMetrics()
+                              .boundingRect(0, 0, std::max(20, width - 26), 400,
+                                            Qt::TextWordWrap, text())
+                              .height() +
+                          6);
+}
+
+void AtritoCheck::paintEvent(QPaintEvent *) {
+  QPainter p(this);
+  const AtritoLook &look = atritoLook();
+  const QRect box(0, 4, 16, 16);
+  if (isChecked()) {
+    p.fillRect(box, look.outline);
+    p.fillRect(box.adjusted(1, 1, -1, -1), look.active);
+    if (isEnabled()) Atrito::drawLamp(p, QPoint(box.x() + 8, box.y() + 8));
+    if (!Preferences::instance()->getIconTheme()) {
+      p.setPen(look.off);
+      p.drawRect(box.adjusted(0, 0, -1, -1));
+    }
+  } else
+    Atrito::drawWell(p, box);
+  p.setPen(isEnabled() ? look.ink : look.off);
+  p.drawText(rect().adjusted(25, 2, 0, 0),
+             Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap, text());
 }

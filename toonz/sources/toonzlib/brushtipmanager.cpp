@@ -1,6 +1,7 @@
 
 
 // Toonz includes
+#include <algorithm>
 #include "tlevel_io.h"
 #include "toonz/imagestyles.h"
 #include "trasterimage.h"
@@ -360,8 +361,14 @@ BrushTipData *TBrushTipManager::getBrushTip(int index) {
 //-----------------------------------------------------------------------------
 
 BrushTipData *TBrushTipManager::getBrushTipById(std::string id) {
+  // Atrito Studio: a brush made in one system finds its tip in the other ones
+  auto plain = [](std::string name) {
+    std::replace(name.begin(), name.end(), '\\', '/');
+    return name;
+  };
+  const std::string wanted = plain(id);
   for (int i = 0; i < m_brushTips.count(); i++) {
-    if (m_brushTips[i]->m_idName == id) return m_brushTips[i];
+    if (plain(m_brushTips[i]->m_idName) == wanted) return m_brushTips[i];
   }
 
   return 0;

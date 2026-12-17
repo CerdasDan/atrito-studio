@@ -4,6 +4,7 @@
 #define TOOL_COMMAND_IDS_H
 
 #define T_Edit "T_Edit"
+#define T_Camera "T_Camera"
 #define T_Selection "T_Selection"
 #define T_Brush "T_Brush"
 #define T_Geometric "T_Geometric"
@@ -29,6 +30,8 @@
 #define T_Rotate "T_Rotate"
 #define T_Hand "T_Hand"
 #define T_Ruler "T_Ruler"
+#define T_Perspective "T_Perspective"
+#define T_Move "T_Move"
 #define T_PerspectiveGrid "T_PerspectiveGrid"
 #define T_Finger "T_Finger"
 #define T_Symmetry "T_Symmetry"

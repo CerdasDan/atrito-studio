@@ -795,6 +795,21 @@ PlacedFx FxBuilder::makePF(TFx *fx) {
 
 //-------------------------------------------------------------------
 
+//! The effect that mixes the layer with what is under it, or 0
+static const char *blendFxId(TXsheet *xsh, int col) {
+  TXshColumn *column = col >= 0 ? xsh->getColumn(col) : 0;
+  switch (column ? column->getBlendMode() : TXshColumn::NormalBlend) {
+  case TXshColumn::MultiplyBlend:
+    return "STD_inoMultiplyFx";
+  case TXshColumn::ScreenBlend:
+    return "STD_inoScreenFx";
+  case TXshColumn::AddBlend:
+    return "STD_inoAddFx";
+  default:
+    return 0;
+  }
+}
+
 PlacedFx FxBuilder::makePF(TXsheetFx *fx) {
   if (!m_expandXSheet)  // Xsheet expansion is typically blocked for render-tree
                         // building of post-xsheet fxs only.
@@ -831,6 +846,22 @@ PlacedFx FxBuilder::makePF(TXsheetFx *fx) {
   // Compose them in a cascade of overs (or affines 'leftXsheetPort' cases)
   TFxP currentFx =
       pfs[0].makeFx();  // Adds an NaAffineFx if pf.m_aff is not the identity
+
+  // Atrito Studio: a layer that is mixed with what is under it is mixed with
+  // the color of the background too, as in the viewer
+  const TPixel32 bgColor = m_scene->getProperties()->getBgColor();
+  if (bgColor.m == TPixel32::maxChannelValue &&
+      m_xsh == m_scene->getTopXsheet()) {
+    bool isBlended = false;
+    for (const PlacedFx &pf : pfs)
+      if (blendFxId(m_xsh, pf.m_columnIndex)) isBlended = true;
+    if (isBlended) {
+      TFxP card         = TFxUtil::makeColorCard(bgColor);
+      const char *blend = blendFxId(m_xsh, pfs[0].m_columnIndex);
+      currentFx = blend ? TFxUtil::makeBlend(card, currentFx, blend)
+                        : TFxUtil::makeOver(card, currentFx);
+    }
+  }
   for (i = 1; i < m; i++) {
     TFxP fx = pfs[i].makeFx();  // See above
     if (pfs[i].m_leftXsheetPort) {
@@ -847,6 +878,8 @@ PlacedFx FxBuilder::makePF(TXsheetFx *fx) {
       if (Preferences::instance()
               ->isShowRasterImagesDarkenBlendedInViewerEnabled())
         currentFx = TFxUtil::makeDarken(currentFx, fx);
+      else if (const char *blend = blendFxId(m_xsh, pfs[i].m_columnIndex))
+        currentFx = TFxUtil::makeBlend(currentFx, fx, blend);
       else
         currentFx = TFxUtil::makeOver(currentFx, fx);  // Common over case
     }

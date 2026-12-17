@@ -751,10 +751,20 @@ void ToonzImageIconRenderer::run() {
     rasCM32 = timage->getRaster();
     if (!rasCM32.getPointer()) return;
 
-    TRasterCM32P auxCM32(icon->getSize());
+    // Atrito Studio: with the shape of the drawing, in the middle of the icon
+    const TDimension size = rasCM32->getSize();
+    const double ratio    = std::min((double)iconLx / size.lx,
+                                  (double)iconLy / size.ly);
+    const TDimension inner(tcrop(tround(size.lx * ratio), 1, iconLx),
+                           tcrop(tround(size.ly * ratio), 1, iconLy));
+    TRasterCM32P auxCM32(icon->getSize()), small(inner);
     auxCM32->clear();
+    small->clear();
 
-    TRop::makeIcon(auxCM32, rasCM32);
+    TRop::makeIcon(small, rasCM32);
+    const TPoint corner((iconLx - inner.lx) / 2, (iconLy - inner.ly) / 2);
+    TRect place(corner, inner);
+    auxCM32->extract(place)->copy(small);
     rasCM32 = auxCM32;
   }
 

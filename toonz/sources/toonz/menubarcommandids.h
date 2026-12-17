@@ -550,6 +550,10 @@
 #define MI_NewPaintLayer "MI_NewPaintLayer"
 #define MI_NewDrawing "MI_NewDrawing"
 #define MI_DuplicateDrawing "MI_DuplicateDrawing"
+#define MI_SceneSize "MI_SceneSize"
+#define MI_CameraPath "MI_CameraPath"
+#define MI_PerspectiveGuides "MI_PerspectiveGuides"
+#define MI_PerspectiveSnap "MI_PerspectiveSnap"
 #define MI_HoldLonger "MI_HoldLonger"
 #define MI_HoldShorter "MI_HoldShorter"
 

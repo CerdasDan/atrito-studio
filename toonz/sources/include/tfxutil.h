@@ -22,6 +22,8 @@ DVAPI TFxP makeCheckboard(TPixel32 c0, TPixel32 c1, double squareSize);
  * the Preference option
  * --*/
 DVAPI TFxP makeDarken(const TFxP &dn, const TFxP &up);
+//! With one of the effects that have Back and Fore. Over, if there is not one
+DVAPI TFxP makeBlend(const TFxP &dn, const TFxP &up, const std::string &fxId);
 
 DVAPI TFxP makeOver(const TFxP &dn, const TFxP &up);
 DVAPI TFxP makeAffine(const TFxP &arg, const TAffine &aff);

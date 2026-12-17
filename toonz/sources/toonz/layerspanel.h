@@ -12,9 +12,11 @@
 class QLabel;
 class QLineEdit;
 class AtritoButton;
+class AtritoChoice;
 class AtritoSlider;
 class QScrollArea;
 class QSlider;
+class QPainter;
 class QSpinBox;
 class TColumnSelection;
 class TXsheet;
@@ -24,7 +26,10 @@ class TXshColumn;
 // LayerList
 //-----------------------------------------------------------------------------
 // Atrito Studio: the layers of the scene, top one first, as a list of pictures.
-// Folders are boxes with a tab, and their layers are inside the box.
+// Folders are taller, and their layers are shown under them.
+
+//! The small picture of a layer, or of a folder, in the current frame
+void drawLayerPicture(QPainter &p, const QRect &rect, int col);
 
 class LayerList final : public QWidget {
   Q_OBJECT
@@ -36,7 +41,6 @@ class LayerList final : public QWidget {
     int m_bottom;  // lowest column of the folder's content
     QRect m_rect;
     QRect m_box;    // the whole box of the folder
-    QRect m_spine;  // strip tying the folder to its layers
   };
   std::vector<Row> m_rows;
   TColumnSelection *m_selection;
@@ -49,6 +53,7 @@ class LayerList final : public QWidget {
   QPoint m_pressPos;
   int m_dropRow;    // -1: nowhere
   int m_dropPlace;  // 0 above, 1 below, 2 into
+  int m_hoverRow;
 
 public:
   LayerList(QWidget *parent);
@@ -64,6 +69,7 @@ protected:
   void mousePressEvent(QMouseEvent *) override;
   void mouseMoveEvent(QMouseEvent *) override;
   void mouseReleaseEvent(QMouseEvent *) override;
+  void leaveEvent(QEvent *) override;
   void mouseDoubleClickEvent(QMouseEvent *) override;
   void contextMenuEvent(QContextMenuEvent *) override;
   bool event(QEvent *e) override;
@@ -98,6 +104,7 @@ class LayersPane final : public QFrame {
   AtritoSlider *m_opacitySlider;
   QSpinBox *m_opacityField;
   AtritoButton *m_looseButton, *m_clipButton;
+  AtritoChoice *m_blendButton;
   int m_oldOpacity;  // when the slider was pressed, or -1
 
 public:
@@ -119,6 +126,7 @@ private slots:
   void onOpacityReleased();
   void onOpacityTyped();
   void onClipClicked();
+  void onBlendClicked();
 };
 
 #endif  // LAYERSPANEL_INCLUDED

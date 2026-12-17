@@ -1064,7 +1064,7 @@ void BaseViewerPanel::onMoreClicked() {
   command(MI_SafeArea, tr("\xc3\x81rea segura"));
   command(MI_FieldGuide, tr("Grade"));
   command(MI_ShowSymmetryGuide, tr("Guia de simetria"));
-  command(MI_ShowPerspectiveGrids, tr("Guia de perspectiva"));
+  command(MI_PerspectiveGuides, tr("Guias de perspectiva"));
   command(MI_ViewCamera, tr("Moldura da folha"));
   command(MI_ViewRuler, tr("R\xc3\xa9guas"));
   menu.addSeparator();

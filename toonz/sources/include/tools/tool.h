@@ -556,6 +556,9 @@ transformation.
   virtual bool isMyPaintStyleSelected() { return false; }
 
   virtual void saveTool(){};
+  //! Atrito Studio: what the tool keeps for each scene, in one line of text
+  virtual std::string getSceneData() { return std::string(); }
+  virtual void setSceneData(const std::string &data) {}
   virtual void loadTool(){};
 
   void setAlignMethod(int method) { m_alignMethod = method; }

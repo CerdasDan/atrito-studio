@@ -9,6 +9,7 @@
 #include "toonz/txshlevelhandle.h"
 #include "toonz/tframehandle.h"
 #include "tools/tool.h"
+#include "tools/atritoperspective.h"
 #include "tcolorstyles.h"
 #include "tpalette.h"
 #include "tools/toolutils.h"
@@ -2519,8 +2520,68 @@ TPointD Primitive::checkGuideSnapping(TPointD pos, const TMouseEvent &e) {
 // Rectangle Primitive Class Implementation
 //-----------------------------------------------------------------------------
 
+// Atrito Studio: the corners of the shape on the plane chosen in the
+// perspective, or nothing
+static std::vector<TPointD> perspectiveCorners(TTool *tool,
+                                               const TRectD &rect) {
+  TTool::Viewer *viewer = tool ? tool->getViewer() : nullptr;
+  if (!viewer || !AtritoPerspective::instance()->hasPlanes() ||
+      TTool::getApplication()->getCurrentObject()->isSpline())
+    return std::vector<TPointD>();
+  const TPointD dpi = viewer->getDpiScale();
+  return AtritoPerspective::instance()->rectangle(
+      TPointD(rect.x0, rect.y0), TPointD(rect.x1, rect.y1),
+      tool->getMatrix() * TScale(dpi.x, dpi.y));
+}
+
+static void drawPoints(const std::vector<TPointD> &points) {
+  tglColor(TPixel32::Red);
+  glBegin(GL_LINE_LOOP);
+  for (const TPointD &p : points) tglVertex(p);
+  glEnd();
+}
+
+// A stroke through the points; sharp: with a corner in each one
+static TStroke *strokeThrough(const std::vector<TPointD> &p, double thick,
+                              bool sharp) {
+  std::vector<TThickPoint> points;
+  const int n = (int)p.size();
+  if (sharp) {
+    for (int i = 0; i < n; i++) {
+      const TPointD a = p[i], b = p[(i + 1) % n];
+      const double length = tdistance(a, b);
+      if (length < 1e-3) return 0;
+      const TPointD u = (b - a) * (std::min(0.01, length * 0.1) / length);
+      points.push_back(TThickPoint(a, thick));
+      points.push_back(TThickPoint(a + u, thick));
+      points.push_back(TThickPoint(0.5 * (a + b), thick));
+      points.push_back(TThickPoint(b - u, thick));
+    }
+    points.push_back(TThickPoint(p[0], thick));
+  } else {
+    // quadratics that touch the curve in the middle of each side
+    points.push_back(TThickPoint(0.5 * (p[0] + p[1]), thick));
+    for (int i = 1; i < n; i++) {
+      const TPointD next = i + 1 < n ? p[i + 1] : p[1];
+      points.push_back(TThickPoint(p[i], thick));
+      points.push_back(TThickPoint(0.5 * (p[i] + next), thick));
+    }
+  }
+  TStroke *stroke = new TStroke(points);
+  stroke->setSelfLoop();
+  return stroke;
+}
+
 void RectanglePrimitive::draw() {
   drawSnap();
+
+  const std::vector<TPointD> corners =
+      m_isEditing ? perspectiveCorners(m_tool, m_selectingRect)
+                  : std::vector<TPointD>();
+  if (!corners.empty()) {
+    drawPoints(corners);
+    return;
+  }
 
   if (m_isEditing || m_isPrompting ||
       areAlmostEqual(m_selectingRect.x0, m_selectingRect.x1) ||
@@ -2659,6 +2720,12 @@ TStroke *RectanglePrimitive::makeStroke(int index) {
   if (areAlmostEqual(m_selectingRect.x0, m_selectingRect.x1) ||
       areAlmostEqual(m_selectingRect.y0, m_selectingRect.y1))
     return 0;
+
+  if (index == 0) {
+    const std::vector<TPointD> corners =
+        perspectiveCorners(m_tool, m_selectingRect);
+    if (!corners.empty()) return strokeThrough(corners, getThickness(), true);
+  }
 
   TRectD selArea;
   selArea.x0 = std::min(m_selectingRect.x0, m_selectingRect.x1);
@@ -3376,6 +3443,15 @@ void LinePrimitive::leftButtonUp(const TPointD &pos, const TMouseEvent &e) {
 
 void EllipsePrimitive::draw() {
   drawSnap();
+
+  const std::vector<TPointD> corners =
+      m_isEditing ? perspectiveCorners(m_tool, m_selectingRect)
+                  : std::vector<TPointD>();
+  if (!corners.empty()) {
+    drawPoints(corners);
+    drawPoints(AtritoPerspective::instance()->ellipse(corners));
+    return;
+  }
   if (m_isEditing || m_isPrompting ||
       areAlmostEqual(m_selectingRect.x0, m_selectingRect.x1) ||
       areAlmostEqual(m_selectingRect.y0, m_selectingRect.y1)) {
@@ -3505,6 +3581,12 @@ TStroke *EllipsePrimitive::makeStroke(int index) {
   if (areAlmostEqual(m_selectingRect.x0, m_selectingRect.x1) ||
       areAlmostEqual(m_selectingRect.y0, m_selectingRect.y1))
     return 0;
+
+  if (index == 0) {
+    const std::vector<TPointD> points = AtritoPerspective::instance()->ellipse(
+        perspectiveCorners(m_tool, m_selectingRect));
+    if (!points.empty()) return strokeThrough(points, getThickness(), false);
+  }
 
   TStroke *stroke;
   stroke = makeEllipticStroke(

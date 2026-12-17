@@ -45,9 +45,12 @@ TMainWindow::TMainWindow(QWidget *parent, Qt::WindowFlags flags)
 
   // Allocate the dock layout
   m_layout = new DockLayout;
-  m_layout->setContentsMargins(0, 0, 0, 0);
-  // Atrito Studio: the 1 bit themes keep the panels apart from each other
-  m_layout->setSpacing(isOneBitTheme() ? 8 : 4);
+  // Atrito Studio: the panels are windows over a desk, with a shadow
+  if (isOneBitTheme())
+    m_layout->setContentsMargins(8, 7, 11, 9);
+  else
+    m_layout->setContentsMargins(0, 0, 0, 0);
+  m_layout->setSpacing(isOneBitTheme() ? 9 : 4);
   m_layout->setDecoAllocator(new TDockDecoAllocator);
   vlayout->addLayout(m_layout);
   vlayout->setAlignment(m_layout, Qt::AlignTop);
@@ -214,8 +217,10 @@ void TDockWidget::setFloatingAppearance() {
 //----------------------------------------
 
 void TDockWidget::setDockedAppearance() {
-  // No layout margin is visible when docked
-  layout()->setContentsMargins(0, 0, 0, 0);
+  // No layout margin is visible when docked, except for the relief
+  // of the Atrito themes
+  const int relief = isOneBitTheme() ? 2 : 0;
+  layout()->setContentsMargins(relief, relief, relief, relief);
 
   if (m_floating)  // was floating
   {
@@ -425,21 +430,36 @@ void TDockPlaceholder::hideEvent(QHideEvent *he) {
 
 //-------------------------------------
 
+// Atrito Studio: the shadows of the docked panels that fall on the widget
+static void drawPanelShadows(QPainter &p, const QWidget *widget,
+                             const QWidget *room) {
+  if (!room) return;
+  const QPoint offset =
+      widget == room ? QPoint(0, 0) : widget->geometry().topLeft();
+  for (QObject *child : room->children()) {
+    TDockWidget *panel = qobject_cast<TDockWidget *>(child);
+    if (!panel || panel->isFloating() || !panel->isVisible()) continue;
+    const QRect r = panel->geometry().translated(-offset);
+    p.fillRect(QRect(r.right() + 1, r.top() + 3, 3, r.height()), Qt::black);
+    p.fillRect(QRect(r.left() + 3, r.bottom() + 1, r.width(), 3), Qt::black);
+  }
+}
+
+void TMainWindow::paintEvent(QPaintEvent *) {
+  if (!isOneBitTheme()) return;
+  QPainter p(this);
+  drawAtritoDesk(p, this, rect());
+  drawPanelShadows(p, this, this);
+}
+
+//-------------------------------------
+
 void TDockSeparator::paintEvent(QPaintEvent *pe) {
   QPainter p(this);
 
   if (isOneBitTheme()) {
-    p.fillRect(rect(), Qt::black);
-    // On the dark theme, outline the panels on both sides
-    if (!Preferences::instance()->getIconTheme()) {
-      if (width() > height()) {
-        p.fillRect(0, 0, width(), 2, Qt::white);
-        p.fillRect(0, height() - 2, width(), 2, Qt::white);
-      } else {
-        p.fillRect(0, 0, 2, height(), Qt::white);
-        p.fillRect(width() - 2, 0, 2, height(), Qt::white);
-      }
-    }
+    drawAtritoDesk(p, this, rect());
+    drawPanelShadows(p, this, parentWidget());
     return;
   }
 

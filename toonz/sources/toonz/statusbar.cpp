@@ -66,6 +66,20 @@ StatusBar::~StatusBar() {}
 
 //-----------------------------------------------------------------------------
 
+void StatusBar::setInfoBar(QWidget* bar) {
+  removeWidget(m_infoLabel);
+  removeWidget(m_currentFrameLabel);
+  m_infoLabel->hide();
+  m_currentFrameLabel->hide();
+  setSizeGripEnabled(false);
+  setContentsMargins(0, 0, 0, 0);
+  layout()->setContentsMargins(0, 0, 0, 0);
+  addWidget(bar, 1);
+  setFixedHeight(bar->height());
+}
+
+//-----------------------------------------------------------------------------
+
 void StatusBar::showEvent(QShowEvent* event) {}
 
 //-----------------------------------------------------------------------------

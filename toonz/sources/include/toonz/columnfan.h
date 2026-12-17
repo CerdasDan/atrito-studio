@@ -43,6 +43,8 @@ class DVAPI ColumnFan {
   std::map<int, int> m_table;
   // Atrito Studio: columns shown in the row of another one (not saved)
   std::map<int, int> m_merged;
+  // and columns with a size of their own (not saved either)
+  std::map<int, int> m_sizes;
   int m_firstFreePos;
   int m_unfolded, m_folded;
   bool m_cameraActive;
@@ -115,6 +117,10 @@ Show each column (key) in the place of another one (value). Not saved in the
 scene. Return false if nothing changes.
 */
   bool setMergedColumns(const std::map<int, int> &merged, int columnCount);
+  //! Gives some columns a size different from the others. Not saved.
+  bool setSizes(const std::map<int, int> &sizes, int columnCount);
+  //! The size of the place \b col is shown in
+  int getSize(int col) const;
   //! The column whose place \b col is shown in: itself, if not merged
   int getShownColumn(int col) const;
 };

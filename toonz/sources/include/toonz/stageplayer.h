@@ -103,6 +103,7 @@ public:
   //!< image rendering. I guess. Don't know why this should be useful.
 
   UCHAR m_opacity;   //!< Opacity the image should be rendered with.
+  int m_blendMode;   //!< A TXshColumn::BlendMode
   int m_bingoOrder;  //!< Probably obsolete. Ignore it.
 
   static double m_onionSkinFrontSize;

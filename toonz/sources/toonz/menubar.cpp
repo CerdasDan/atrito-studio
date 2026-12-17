@@ -130,7 +130,9 @@ void RoomTabWidget::mousePressEvent(QMouseEvent *event) {
 QSize RoomTabWidget::tabSizeHint(int index) const {
   if (!isOneBitTheme()) return QTabBar::tabSizeHint(index);
   const QFontMetrics metrics(Atrito::textFont(14));
-  return QSize(metrics.horizontalAdvance(tabText(index)) + 24 + 12, 34);
+  return QSize(metrics.horizontalAdvance(tabText(index)) + 29 +
+                   (index == currentIndex() ? 15 : 0),
+               34);
 }
 
 void RoomTabWidget::paintEvent(QPaintEvent *event) {
@@ -139,16 +141,20 @@ void RoomTabWidget::paintEvent(QPaintEvent *event) {
     return;
   }
   QPainter p(this);
-  const QColor ink = Atrito::inkColor(), paper = Atrito::paperColor();
-  p.fillRect(rect(), paper);
+  p.fillRect(rect(), atritoLook().body);
   p.setFont(Atrito::textFont(14));
   for (int i = 0; i < count(); i++) {
-    const QRect box = tabRect(i).adjusted(6, 2, -2, -2);
+    const QRect box = tabRect(i).adjusted(3, 2, 0, -2);
     const bool on   = i == currentIndex();
-    p.fillRect(box, on ? ink : paper);
-    Atrito::drawFrame(p, box, ink);
-    p.setPen(on ? paper : ink);
-    p.drawText(box, Qt::AlignCenter | Qt::TextSingleLine, tabText(i));
+    if (on)
+      Atrito::drawPressed(p, box);
+    else
+      Atrito::drawRaised(p, box);
+    p.setPen(on ? QColor(Qt::white) : atritoLook().ink);
+    if (on) Atrito::drawLamp(p, QPoint(box.x() + 16, box.center().y()));
+    p.drawText(box.adjusted(on ? 28 : 13, 0, 0, 0),
+               Qt::AlignVCenter | Qt::AlignLeft | Qt::TextSingleLine,
+               tabText(i));
   }
 }
 
@@ -386,8 +392,7 @@ void TopBar::loadMenubar() {
     addMenuItem(exportMenu, MI_ExportXDTS);
     addMenuItem(exportMenu, MI_ExportOCA);
     addMenuItem(exportMenu, MI_ExportXsheetPDF);
-    addMenuItem(exportMenu, MI_StopMotionExportImageSequence);
-    addMenuItem(exportMenu, MI_ExportTvpJson);
+      addMenuItem(exportMenu, MI_ExportTvpJson);
     addMenuItem(exportMenu, MI_ExportCameraTrack);
   }
   fileMenu->addSeparator();
@@ -449,6 +454,7 @@ void TopBar::loadMenubar() {
 
   // Menu' Scene
   QMenu *sceneMenu = addMenu(ShortcutTree::tr("Scene"), m_menuBar);
+  addMenuItem(sceneMenu, MI_SceneSize);
   addMenuItem(sceneMenu, MI_SceneSettings);
   addMenuItem(sceneMenu, MI_CameraSettings);
   sceneMenu->addSeparator();
@@ -468,7 +474,6 @@ void TopBar::loadMenubar() {
   addMenuItem(sceneMenu, MI_DeleteMatchLines);
   addMenuItem(sceneMenu, MI_DeleteInk);
   sceneMenu->addSeparator();
-  addMenuItem(sceneMenu, MI_NewOutputFx);
   sceneMenu->addSeparator();
   addMenuItem(sceneMenu, MI_InsertSceneFrame);
   addMenuItem(sceneMenu, MI_RemoveSceneFrame);
@@ -520,7 +525,6 @@ void TopBar::loadMenubar() {
   addMenuItem(levelMenu, MI_ReplaceLevel);
   addMenuItem(levelMenu, MI_RevertToCleanedUp);
   addMenuItem(levelMenu, MI_RevertToLastSaved);
-  addMenuItem(levelMenu, MI_Tracking);
   levelMenu->addSeparator();
   QMenu *adjustMenu = levelMenu->addMenu(tr("Adjust"));
   {
@@ -679,8 +683,10 @@ void TopBar::loadMenubar() {
   addMenuItem(viewMenu, MI_ViewBBox);
   viewMenu->addSeparator();
   addMenuItem(viewMenu, MI_ShowSymmetryGuide);
-  addMenuItem(viewMenu, MI_ShowPerspectiveGrids);
+  addMenuItem(viewMenu, MI_PerspectiveGuides);
+  addMenuItem(viewMenu, MI_PerspectiveSnap);
   addMenuItem(viewMenu, MI_SafeArea);
+  addMenuItem(viewMenu, MI_CameraPath);
   addMenuItem(viewMenu, MI_FieldGuide);
   addMenuItem(viewMenu, MI_ViewRuler);
   addMenuItem(viewMenu, MI_ViewGuide);
@@ -746,9 +752,6 @@ void TopBar::loadMenubar() {
   addMenuItem(windowsMenu, MI_OpenXshView);
   addMenuItem(windowsMenu, MI_OpenTimelineView);
   addMenuItem(windowsMenu, MI_OpenFunctionEditor);
-  addMenuItem(windowsMenu, MI_OpenSchematic);
-  addMenuItem(windowsMenu, MI_InsertFx);
-  addMenuItem(windowsMenu, MI_FxParamEditor);
   addMenuItem(windowsMenu, MI_OpenFilmStrip);
   addMenuItem(windowsMenu, MI_OpenLocator);
   windowsMenu->addSeparator();
@@ -762,7 +765,6 @@ void TopBar::loadMenubar() {
   addMenuItem(windowsMenu, MI_OpenTMessage);
   addMenuItem(windowsMenu, MI_OpenHistoryPanel);
   addMenuItem(windowsMenu, MI_AudioRecording);
-  addMenuItem(windowsMenu, MI_OpenStopMotionPanel);
   addMenuItem(windowsMenu, MI_OpenMotionPathPanel);
   addMenuItem(windowsMenu, MI_StartupPopup);
   addMenuItem(windowsMenu, MI_OpenGuidedDrawingControls);
@@ -857,7 +859,7 @@ TopBar::TopBar(QWidget *parent) : QToolBar(parent) {
   QHBoxLayout *mainLayout = new QHBoxLayout();
   mainLayout->setSpacing(0);
   mainLayout->setContentsMargins(12, 0, 12, 0);
-  m_containerFrame->setFixedHeight(52);
+  m_containerFrame->setFixedHeight(38);
   {
     m_logo = new QLabel(this);
     mainLayout->addWidget(m_logo);
@@ -896,7 +898,7 @@ TopBar::TopBar(QWidget *parent) : QToolBar(parent) {
     m_lockRoomCB->hide();  // it is in the menu of the panels
     mainLayout->addSpacing(14);
     AtritoButton *exportButton = new AtritoButton(tr("Exportar"), this);
-    exportButton->setDoubleFrame(true);
+    exportButton->setFilled(true);
     mainLayout->addWidget(exportButton);
     connect(exportButton, &QAbstractButton::clicked, this, [exportButton]() {
       QMenu menu(exportButton);
@@ -933,7 +935,7 @@ void TopBar::paintEvent(QPaintEvent *e) {
   const QVariant shown = m_logo->property("light");
   if (!shown.isValid() || shown.toBool() != light) {
     m_logo->setProperty("light", light);
-    m_logo->setPixmap(Atrito::symbol(QSize(30, 30), light));
+    m_logo->setPixmap(Atrito::symbol(QSize(24, 24), light));
   }
   QToolBar::paintEvent(e);
 }

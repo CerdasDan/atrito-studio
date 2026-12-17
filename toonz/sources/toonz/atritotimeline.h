@@ -23,7 +23,7 @@ class TimelineBar final : public QWidget {
   QToolButton *m_rateButton;
 
 public:
-  static const int Height = 44;
+  static const int Height = 38;
 
   TimelineBar(QWidget *parent);
 

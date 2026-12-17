@@ -3380,6 +3380,9 @@ void ColumnArea::mousePressEvent(QMouseEvent *event) {
     // int x = event->pos().x() - m_viewer->columnToX(m_col);
     // int y = event->pos().y();
     // QPoint mouseInCell(x, y);
+    // a click anywhere in a tall row is a click on its name
+    if (!o->isVerticalTimeline())
+      mouseInCell.setY(std::min(mouseInCell.y(), o->cellHeight() - 1));
     int x = mouseInCell.x(), y = mouseInCell.y();
 
     bool hasDragBar = Preferences::instance()->isShowDragBarsEnabled();
@@ -3789,6 +3792,8 @@ void ColumnArea::mouseMoveEvent(QMouseEvent *event) {
   TXsheet *xsh       = m_viewer->getXsheet();
   TXshColumn *column = xsh->getColumn(col);
   QPoint mouseInCell = pos - m_viewer->positionToXY(CellPosition(0, col));
+  if (!o->isVerticalTimeline())
+    mouseInCell.setY(std::min(mouseInCell.y(), o->cellHeight() - 1));
   int x = mouseInCell.x(), y = mouseInCell.y();
 
 #ifdef LINETEST

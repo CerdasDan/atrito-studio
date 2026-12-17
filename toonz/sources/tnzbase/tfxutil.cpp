@@ -74,6 +74,23 @@ TFxP TFxUtil::makeOver(const TFxP &dn, const TFxP &up) {
 
 // ------------------------------------------------------------------ -
 
+TFxP TFxUtil::makeBlend(const TFxP &dn, const TFxP &up,
+                        const std::string &fxId) {
+  if (!dn) return up;
+  if (!up) return dn;
+  TFxP fx = TFx::create(fxId);
+  if (!fx) return makeOver(dn, up);
+  // what is out of the drawings under it is seen too
+  if (TBoolParam *clip =
+          dynamic_cast<TBoolParam *>(fx->getParams()->getParam("clipping_mask")))
+    clip->setValue(false);
+  fx->connect("Back", dn.getPointer());
+  fx->connect("Fore", up.getPointer());
+  return fx;
+}
+
+// ------------------------------------------------------------------ -
+
 TFxP TFxUtil::makeDarken(const TFxP &dn, const TFxP &up) {
   if (!dn)
     return up;

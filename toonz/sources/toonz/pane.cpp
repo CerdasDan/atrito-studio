@@ -1,6 +1,9 @@
 
 
 #include "pane.h"
+#include <QTimer>
+#include "toonzqt/menubarcommand.h"
+#include "menubarcommandids.h"
 #include "atritobranding.h"
 
 // Tnz6 includes
@@ -103,7 +106,14 @@ TPanel::~TPanel() {
 void TPanel::paintEvent(QPaintEvent *e) {
   QPainter painter(this);
 
-  if (widget()) {
+  if (isOneBitTheme()) {
+    if (m_floating) {  // the frame that resizes it
+      painter.fillRect(rect(), atritoLook().body);
+      painter.fillRect(rect().adjusted(1, 1, -1, -1), atritoLook().outline);
+    }
+    const int margin = m_floating ? 2 : 0;
+    drawAtritoWindow(painter, rect().adjusted(margin, margin, -margin, -margin));
+  } else if (widget()) {
     QRect dockRect = widget()->geometry();
 
     dockRect.adjust(0, 0, -1, -1);
@@ -708,34 +718,60 @@ void TPanelTitleBar::paintEvent(QPaintEvent *) {
   }
 
   if (m_striped && dw->getOrientation() == TDockWidget::vertical) {
+    const AtritoLook &look = atritoLook();
+    // the drawing is the main window
+    const bool main = dw->getPanelType() == "SceneViewer" ||
+                      (dw->isFloating() && isPanelActive);
+    const QColor bg = main ? look.title : look.body;
+    const QColor fg = main ? QColor(Qt::white) : look.ink;
+    const int bottom = rect.height() - 1;
+    painter.fillRect(rect, bg);
+    painter.fillRect(0, bottom, rect.width(), 1, look.outline);
+
+    // closes the panels that float, and enlarges the others
+    const QRect box(boxRect());
+    painter.fillRect(box.adjusted(-1, -1, 1, 1), main ? Qt::white : look.ink);
+    painter.fillRect(box, look.shade);
+    painter.fillRect(box.adjusted(0, 0, -1, -1), look.light);
+    painter.fillRect(box.adjusted(1, 1, -1, -1), main ? look.body : look.well);
+    if (m_closeButtonHighlighted) {
+      painter.setPen(look.ink);
+      const QRect mark = box.adjusted(3, 3, -3, -3);
+      if (dw->isFloating()) {
+        painter.drawLine(mark.topLeft(), mark.bottomRight());
+        painter.drawLine(mark.topRight(), mark.bottomLeft());
+      } else
+        painter.drawRect(mark.adjusted(0, 0, -1, -1));
+    }
+
     // The stripes stop around the title and before the buttons
-    const QColor paper(qGray(m_titleColor.rgb()) < 128 ? Qt::white : Qt::black);
-    const int top      = (rect.height() - 2 - 14) / 2;
-    int right          = rect.width() - 4;  // where the buttons start
+    const int left = box.right() + 9;
+    int right      = rect.width() - 7;
     for (QObject *child : children()) {
       QWidget *widget = qobject_cast<QWidget *>(child);
       if (widget && widget->isVisible())
         right = std::min(right, widget->geometry().left() - 4);
     }
-    if (dw->isFloating()) right = std::min(right, rect.right() - 23);
-    for (int y = top; y < top + 16; y += 4)
-      painter.fillRect(4, y, right - 4, 2, m_titleColor);
+    for (int y = (bottom - 13) / 2; y < (bottom - 13) / 2 + 13; y += 3)
+      painter.fillRect(left, y, right - left, 1, fg);
 
     const QFont oldFont = painter.font();
     painter.setFont(Atrito::titleFont(11));
     const QString titleText = painter.fontMetrics().elidedText(
-        dw->windowTitle(), Qt::ElideRight, right - 24);
+        dw->windowTitle(), Qt::ElideRight, right - left - 16);
     const int textWidth = painter.fontMetrics().horizontalAdvance(titleText);
     // Stay in the middle, unless the buttons on the right need the room
     const int x = std::max(
-        8, std::min((rect.width() - textWidth) / 2, right - textWidth - 8));
-    const QRect textRect(x - 8, 0, textWidth + 16, rect.height() - 2);
+        left + 8,
+        std::min((rect.width() - textWidth) / 2, right - textWidth - 8));
+    const QRect textRect(x - 8, 0, textWidth + 16, bottom);
     if (!titleText.isEmpty()) {
-      painter.fillRect(textRect, paper);
-      painter.setPen(isPanelActive ? m_activeTitleColor : m_titleColor);
+      painter.fillRect(textRect, bg);
+      painter.setPen(fg);
       painter.drawText(textRect, Qt::AlignCenter, titleText);
     }
     painter.setFont(oldFont);
+    return;
   } else if (dw->getOrientation() == TDockWidget::vertical) {
     QString titleText = painter.fontMetrics().elidedText(
         dw->windowTitle(), Qt::ElideRight, rect.width() - 50);
@@ -784,7 +820,7 @@ void TPanelTitleBar::leaveEvent(QEvent *) {
   Q_ASSERT(dw != 0);
 
   // Mouse left the widget, reset the highlighted flag
-  if (dw->isFloating()) {
+  if (dw->isFloating() || m_striped) {
     m_closeButtonHighlighted = false;
     update();
   }
@@ -797,7 +833,21 @@ void TPanelTitleBar::mousePressEvent(QMouseEvent *event) {
 
   QPoint pos = event->pos();
 
-  if (dw->isFloating()) {
+  if (m_striped && dw->getOrientation() == TDockWidget::vertical) {
+    if (event->button() == Qt::LeftButton &&
+        boxRect().adjusted(-4, -5, 4, 5).contains(pos)) {
+      event->accept();
+      m_closeButtonHighlighted = false;
+      if (dw->isFloating()) {
+        dw->hide();
+        emit closeButtonPressed();
+      } else  // not while the panel is handling the click
+        QTimer::singleShot(0, []() {
+          CommandManager::instance()->execute(MI_MaximizePanel);
+        });
+      return;
+    }
+  } else if (dw->isFloating()) {
     QRect rect = this->rect();
     QRect closeButtonRect(rect.right() - 20, rect.top() + 1, 20, 18);
     if (closeButtonRect.contains(pos) && dw->isFloating()) {
@@ -816,7 +866,14 @@ void TPanelTitleBar::mousePressEvent(QMouseEvent *event) {
 void TPanelTitleBar::mouseMoveEvent(QMouseEvent *event) {
   TDockWidget *dw = static_cast<TDockWidget *>(parentWidget());
 
-  if (dw->isFloating()) {
+  if (m_striped && dw->getOrientation() == TDockWidget::vertical) {
+    const bool over = boxRect().adjusted(-4, -5, 4, 5).contains(event->pos());
+    if (over != m_closeButtonHighlighted)
+      setToolTip(!over               ? QString()
+                 : dw->isFloating() ? tr("Fechar")
+                                    : tr("Aumentar ou voltar ao normal"));
+    m_closeButtonHighlighted = over;
+  } else if (dw->isFloating()) {
     QPoint pos = event->pos();
     QRect rect = this->rect();
     QRect closeButtonRect(rect.right() - 18, rect.top() + 1, 18, 18);

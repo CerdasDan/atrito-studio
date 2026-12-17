@@ -13,6 +13,8 @@
 
 // TnzTools includes
 #include "tools/tool.h"
+#include "tools/toolcommandids.h"
+#include "tools/toolhandle.h"
 #include "tools/toolutils.h"
 
 // TnzLib includes
@@ -23,7 +25,9 @@
 #include "toonz/tframehandle.h"
 #include "toonz/toonzscene.h"
 #include "toonz/tscenehandle.h"
+#include "toonz/tobjecthandle.h"
 #include "toonz/tstageobject.h"
+#include "toonz/tstageobjecttree.h"
 #include "toonz/txshchildlevel.h"
 #include "toonz/txsheet.h"
 #include "toonz/txsheethandle.h"
@@ -334,6 +338,10 @@ AnimationFolderSync::AnimationFolderSync()
           SLOT(onXsheetSwitched()));
   connect(app->getCurrentScene(), SIGNAL(sceneSwitched()), this,
           SLOT(onXsheetSwitched()));
+  connect(app->getCurrentObject(), SIGNAL(objectSwitched()), this,
+          SLOT(onObjectSwitched()));
+  connect(app->getCurrentTool(), SIGNAL(toolSwitched()), this,
+          SLOT(onObjectSwitched()));
 }
 
 //-----------------------------------------------------------------------------
@@ -349,6 +357,8 @@ void AnimationFolderSync::onXsheetSwitched() {
   m_duplicates.clear();
   takeSnapshot();
 }
+
+void AnimationFolderSync::onObjectSwitched() { AnimationFolder::chooseMoved(); }
 
 //-----------------------------------------------------------------------------
 
@@ -385,6 +395,7 @@ void AnimationFolderSync::takeSnapshot() {
   m_layers.clear();
   m_xsheet = TApp::instance()->getCurrentXsheet()->getXsheet();
   if (!m_xsheet) return;
+  AnimationFolder::linkLayers(m_xsheet);
   for (int c = 0; c < m_xsheet->getColumnCount(); c++) {
     TXshColumn *folder = m_xsheet->getColumn(c);
     if (!folder || !folder->isAnimationFolder()) continue;
@@ -491,6 +502,7 @@ enum LayerKind { Sketch, Line, Paint };
 
 // The line is drawn in pixels, unless the user wants vectors
 TEnv::IntVar VectorLine("AnimationFolderVectorLine", 0);
+TEnv::IntVar MoveWholeFolder("AnimationFolderMoveWhole", 1);
 
 struct NewLayer {
   TXshColumnP m_column;
@@ -609,9 +621,13 @@ NewLayer createLayer(LayerKind kind, const QString &name, int folderId,
 
 // A new layer lasts as long as the scene, from the current frame
 
+int theLeastLength = 0;  // see createFolder()
+
 std::vector<std::pair<int, TFrameId>> wholeScene(TXsheet *xsh, int row) {
   std::vector<std::pair<int, TFrameId>> timing;
-  for (int r = row; r < std::max(row + 1, xsh->getFrameCount()); r++)
+  for (int r = row; r < std::max({row + 1, xsh->getFrameCount(),
+                                       row + theLeastLength});
+       r++)
     timing.push_back(std::make_pair(r, TFrameId(1)));
   return timing;
 }
@@ -1029,5 +1045,103 @@ public:
 }  // namespace
 
 //-----------------------------------------------------------------------------
+
+void AnimationFolder::createFolder(int frames) {
+  theLeastLength = frames;
+  newAnimationFolder();
+  theLeastLength = 0;
+}
+
+//-----------------------------------------------------------------------------
+
+int AnimationFolder::getDropRow(TXsheet *xsh, int col, int first, int last,
+                                double time) {
+  TXshColumn *column = xsh->getColumn(col);
+  if (!column) return -1;
+  const std::vector<TXshCell> cells = getCells(column);
+  const int count                   = (int)cells.size();
+  // between two drawings, or at the ends
+  int best = -1;
+  for (int r = 0; r <= count; r++) {
+    if (r > 0 && r < count && cells[r] == cells[r - 1]) continue;
+    if (best < 0 || std::abs(r - time) < std::abs(best - time)) best = r;
+  }
+  return best >= first && best <= last + 1 ? -1 : best;
+}
+
+//-----------------------------------------------------------------------------
+
+int AnimationFolder::moveDrawing(int col, int first, int last, int before) {
+  TXsheet *xsh       = TApp::instance()->getCurrentXsheet()->getXsheet();
+  TXshColumn *column = xsh->getColumn(col);
+  if (!column || !column->getLevelColumn() || column->isLocked()) return -1;
+  const std::vector<TXshCell> cells = getCells(column);
+  if (first < 0 || last < first || last >= (int)cells.size() || before < 0 ||
+      before > (int)cells.size() || (before >= first && before <= last + 1))
+    return -1;
+  LayerChange change;
+  change.m_col      = col;
+  change.m_oldCells = change.m_newCells = cells;
+  change.m_oldLoose = change.m_newLoose = column->isLooseInFolder();
+  auto begin                            = change.m_newCells.begin();
+  if (before > last)
+    std::rotate(begin + first, begin + last + 1, begin + before);
+  else
+    std::rotate(begin + before, begin + first, begin + last + 1);
+  TUndo *undo = new FollowTimingUndo(std::vector<LayerChange>(1, change),
+                                     QObject::tr("Mudar desenho de lugar"));
+  undo->redo();
+  TUndoManager::manager()->add(undo);
+  return before > last ? before - (last - first + 1) : before;
+}
+
+//-----------------------------------------------------------------------------
+
+void AnimationFolder::linkLayers(TXsheet *xsh) {
+  for (int c = 0; c < xsh->getColumnCount(); c++) {
+    TXshColumn *column = xsh->getColumn(c);
+    if (!column || column->isAnimationFolder()) continue;
+    const TStageObjectId id = TStageObjectId::ColumnId(c);
+    TXshColumn *folder      = column->getAnimationFolder();
+    if (!folder && !xsh->getStageObjectTree()->getStageObject(id, false))
+      continue;
+    TStageObject *object        = xsh->getStageObject(id);
+    const TStageObjectId parent = object->getParent();
+    TXshColumn *old =
+        parent.isColumn() ? xsh->getColumn(parent.getIndex()) : nullptr;
+    // a link made by hand, with something else, is respected
+    const bool isOurs = old && old->isAnimationFolder();
+    if (folder ? (folder != old && (isOurs || parent.isTable() ||
+                                    parent == TStageObjectId::NoneId))
+               : isOurs)
+      object->setParent(folder ? TStageObjectId::ColumnId(folder->getIndex())
+                               : TStageObjectId::TableId);
+  }
+}
+
+bool AnimationFolder::movesWhole() { return MoveWholeFolder != 0; }
+
+void AnimationFolder::setMovesWhole(bool on) {
+  MoveWholeFolder = on ? 1 : 0;
+  chooseMoved();
+  TApp::instance()->getCurrentTool()->notifyToolChanged();
+}
+
+void AnimationFolder::chooseMoved() {
+  TApp *app                = TApp::instance();
+  TTool *tool              = app->getCurrentTool()->getTool();
+  const int col            = app->getCurrentColumn()->getColumnIndex();
+  TXsheet *xsh             = app->getCurrentXsheet()->getXsheet();
+  const TStageObjectId now = app->getCurrentObject()->getObjectId();
+  if (!tool || col < 0 || !xsh->getColumn(col) || !now.isColumn()) return;
+  const int folder   = getFolder(xsh, col);
+  const bool isWhole = tool->getName() == T_Move && movesWhole() && folder >= 0;
+  const TStageObjectId id = TStageObjectId::ColumnId(isWhole ? folder : col);
+  if (now == id) return;
+  if (isWhole) linkLayers(xsh);
+  app->getCurrentObject()->setObjectId(id);
+  tool->updateMatrix();
+  tool->updateEnabled();
+}
 
 bool AnimationFolder::isLineVector() { return VectorLine != 0; }

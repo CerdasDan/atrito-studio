@@ -1,6 +1,7 @@
 #include <memory>
 
 #include "iocommand.h"
+#include "atritoscene.h"
 
 // Toonz includes
 #include "menubarcommandids.h"
@@ -1407,12 +1408,12 @@ bool IoCmd::saveSceneIfNeeded(QString msg) {
 // IoCmd::newScene()
 //---------------------------------------------------------------------------
 
-void IoCmd::newScene() {
+bool IoCmd::newScene() {
   RenderingSuspender suspender;
   TApp *app        = TApp::instance();
   double cameraDpi = 120;  // used to be 64 and 53.33333
 
-  if (!saveSceneIfNeeded(QApplication::tr("New Scene"))) return;
+  if (!saveSceneIfNeeded(QApplication::tr("New Scene"))) return false;
 
   // temporary clear the current level to prevent UI to access deleted level
   // while switching scenes
@@ -1452,6 +1453,7 @@ void IoCmd::newScene() {
   }
   // Must set current scene after initializeScene!!
   app->getCurrentScene()->setScene(scene);
+  AtritoScene::reset();
   // initializeScene() load project cleanup palette: set it to cleanup palette
   // handle.
   TPalette *palette = scene->getProperties()
@@ -1499,6 +1501,8 @@ void IoCmd::newScene() {
       scene->decodeFilePath(scene->getScenePath()));
   QAction *act = CommandManager::instance()->getAction(MI_RevertScene);
   if (act) act->setEnabled(exist);
+
+  return true;
 }
 
 //===========================================================================
@@ -1645,6 +1649,8 @@ bool IoCmd::saveScene(const TFilePath &path, int flags) {
 
   // in case of saving subxsheet, revert the level paths after saving
   revertOrgLevelPaths();
+
+  if (!saveSubxsheet) AtritoScene::save(scene->decodeFilePath(scenePath));
 
   if (!overwrite && !saveSubxsheet)
     app->getCurrentScene()->notifyNameSceneChange();
@@ -2125,6 +2131,7 @@ bool IoCmd::loadScene(const TFilePath &path, bool updateRecentFile,
     scene->setProject(project);
   }
   app->getCurrentScene()->setScene(scene);
+  AtritoScene::load(scenePath);
   app->getCurrentScene()->notifyNameSceneChange();
   app->getCurrentFrame()->setFrame(scene->getStartRow());
   app->getCurrentColumn()->setColumnIndex(scene->getStartCol());

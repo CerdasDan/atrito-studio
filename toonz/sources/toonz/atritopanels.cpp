@@ -1,6 +1,10 @@
 #include "atritopanels.h"
 #include "atritobranding.h"
 #include "atritowidgets.h"
+#include "animationfolder.h"
+#include "layerspanel.h"
+#include "atritocamera.h"
+#include "atritoscene.h"
 
 // Tnz6 includes
 #include "tapp.h"
@@ -9,6 +13,7 @@
 
 // TnzTools includes
 #include "tools/tool.h"
+#include "tools/atritoperspective.h"
 #include "tools/toolcommandids.h"
 #include "tools/toolhandle.h"
 #include "tools/tooloptions.h"
@@ -16,7 +21,11 @@
 // TnzQt includes
 #include "toonzqt/menubarcommand.h"
 
+#include "toonzqt/gutil.h"
+
 // TnzLib includes
+#include "toonz/brushtipmanager.h"
+#include "toonz/imagestyles.h"
 #include "toonz/mypaintbrushstyle.h"
 #include "toonz/palettecmd.h"
 #include "toonz/palettecontroller.h"
@@ -27,6 +36,11 @@
 #include "toonz/tpalettehandle.h"
 #include "toonz/tscenehandle.h"
 #include "toonz/tstageobject.h"
+#include "toonz/stageobjectutil.h"
+#include "toonz/tobjecthandle.h"
+#include "toonz/txshcolumn.h"
+#include "toonz/txshfoldercolumn.h"
+#include "toonz/txshlevelcolumn.h"
 #include "toonz/txsheet.h"
 #include "toonz/txsheethandle.h"
 #include "toonz/tframehandle.h"
@@ -44,11 +58,13 @@
 
 // Qt includes
 #include <QApplication>
-#include <QCheckBox>
-#include <QComboBox>
 #include <QContextMenuEvent>
 #include <QDoubleSpinBox>
+#include <QDateTime>
 #include <QFile>
+#include <QFileInfo>
+#include <QHelpEvent>
+#include <QRegExp>
 #include <QInputDialog>
 #include <QKeyEvent>
 #include <QLabel>
@@ -61,9 +77,12 @@
 #include <QColorDialog>
 #include <QMainWindow>
 #include <QSettings>
+#include <QTabletEvent>
+#include <QTimer>
 #include <QVBoxLayout>
 
 #include <cmath>
+#include <random>
 
 namespace {
 
@@ -179,8 +198,156 @@ QString withoutAccents(const QString &text) {
 //-----------------------------------------------------------------------------
 
 namespace {
-const int PresetHeight = 38;
+
+const int PresetHeight = 54;
+const int StrokeWidth  = 216, StrokeHeight = 28;
+
+// What a brush looks like, read from the file where the brushes are saved
+struct BrushLook {
+  double m_min = 1, m_max = 5, m_hardness = 100;
+  std::string m_tip;
+};
+
+const QHash<QString, BrushLook> &brushLooks(const QString &kind) {
+  static QHash<QString, std::pair<QDateTime, QHash<QString, BrushLook>>> cache;
+  const QString path =
+      (ToonzFolder::getMyModuleDir() +
+       ("brush_" + (kind == "toonzraster" ? QString("smartraster") : kind) +
+        ".txt")
+           .toStdString())
+          .getQString();
+  auto &entry          = cache[kind];
+  const QDateTime when = QFileInfo(path).lastModified();
+  if (entry.first == when && when.isValid()) return entry.second;
+  entry.first = when;
+  entry.second.clear();
+  QFile file(path);
+  if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) return entry.second;
+  const QString text = QString::fromUtf8(file.readAll());
+  for (const QString &brush : text.split("<brush>").mid(1)) {
+    auto value = [&brush](const QString &tag) {
+      const int from = brush.indexOf("<" + tag + ">");
+      const int to   = brush.indexOf("</" + tag + ">", from);
+      return from < 0 || to < 0
+                 ? QString()
+                 : brush.mid(from + tag.size() + 2, to - from - tag.size() - 2)
+                       .trimmed()
+                       .remove('"');
+    };
+    BrushLook look;
+    const QStringList sizes =
+        value("Thickness").split(QRegExp("\\s+"), Qt::SkipEmptyParts);
+    if (sizes.size() > 1) {
+      look.m_min = sizes[0].toDouble();
+      look.m_max = sizes[1].toDouble();
+    }
+    if (!value("Hardness").isEmpty())
+      look.m_hardness = value("Hardness").toDouble();
+    look.m_tip = value("Brush_Tip_Id").toStdString();
+    entry.second.insert(value("Name"), look);
+  }
+  return entry.second;
 }
+
+// The shape of a tip, in the color asked
+QImage tipImage(const std::string &id, const QColor &color, int side) {
+  if (id.empty()) return QImage();
+  BrushTipData *tip = TBrushTipManager::instance()->getBrushTipById(id);
+  if (!tip) return QImage();
+  static QHash<QString, QImage> cache;
+  const QString key = QString::fromStdString(id) + color.name() +
+                      QString::number(side);
+  auto it = cache.find(key);
+  if (it != cache.end()) return it.value();
+  QImage image(tip->m_path.getQString());
+  if (image.isNull()) return QImage();
+  image = image.convertToFormat(QImage::Format_ARGB32_Premultiplied)
+              .scaled(side, side, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+  QPainter p(&image);
+  p.setCompositionMode(QPainter::CompositionMode_SourceIn);
+  p.fillRect(image.rect(), color);
+  p.end();
+  cache.insert(key, image);
+  return image;
+}
+
+// A stroke with light ends and a firm middle, as the hand does
+QPixmap brushStroke(const BrushLook &look, double size, const QColor &color) {
+  static QHash<QString, QPixmap> cache;
+  const QString key = QString("%1 %2 %3 %4 %5")
+                          .arg(look.m_min)
+                          .arg(size)
+                          .arg(look.m_hardness)
+                          .arg(QString::fromStdString(look.m_tip))
+                          .arg(color.name());
+  auto it = cache.find(key);
+  if (it != cache.end()) return it.value();
+  QPixmap result(StrokeWidth, StrokeHeight);
+  result.fill(Qt::transparent);
+  QPainter p(&result);
+  p.setRenderHint(QPainter::Antialiasing);
+  p.setRenderHint(QPainter::SmoothPixmapTransform);
+  const double top = qBound(1.2, size, 15.0);
+  const double low =
+      look.m_max > 0 ? std::min(1.0, look.m_min / look.m_max) * top : top;
+  auto point = [](double t) {
+    return QPointF(8 + t * (StrokeWidth - 16),
+                   StrokeHeight / 2.0 + 5.5 * std::sin(M_PI * 2 * t - 0.2));
+  };
+  auto widthAt = [&](double t) {
+    const double press = std::pow(std::sin(M_PI * t), 0.6);
+    return low + (top - low) * press;
+  };
+  const QImage tip = tipImage(look.m_tip, color, 48);
+  if (!tip.isNull()) {
+    double t = 0;
+    while (t <= 1) {
+      const double side = std::max(3.0, widthAt(t) * 1.15);
+      const QPointF c   = point(t);
+      const QPointF d   = point(std::min(1.0, t + 0.01)) -
+                        point(std::max(0.0, t - 0.01));
+      p.save();
+      p.translate(c);
+      p.rotate(std::atan2(d.y(), d.x()) * 180 / M_PI);
+      p.drawImage(QRectF(-side / 2, -side / 2, side, side), tip);
+      p.restore();
+      t += std::max(0.4, side * 0.03) / StrokeWidth;
+    }
+  } else {
+    QPolygonF up, down;
+    for (int i = 0; i <= 60; i++) {
+      const double t  = i / 60.0;
+      const QPointF c = point(t);
+      const QPointF d =
+          point(std::min(1.0, t + 0.01)) - point(std::max(0.0, t - 0.01));
+      const double length = std::hypot(d.x(), d.y());
+      const QPointF n(-d.y() / length, d.x() / length);
+      const double half = std::max(0.5, widthAt(t) / 2);
+      up << c + n * half;
+      down.prepend(c - n * half);
+    }
+    if (look.m_hardness < 90) {  // soft: the grain of the paper shows
+      std::minstd_rand random(7);
+      p.setPen(QPen(color, 0.9));
+      for (int i = 0; i < 900; i++) {
+        const double t = (random() % 10000) / 10000.0;
+        const double half = std::max(1.0, widthAt(t) / 2 + 0.4);
+        const double off  = ((random() % 2000) / 1000.0 - 1) * half;
+        const QPointF c   = point(t) + QPointF(0, off);
+        p.drawLine(c, c + QPointF(0.4 + (random() % 10) / 12.0, 0));
+      }
+    } else {
+      p.setPen(Qt::NoPen);
+      p.setBrush(color);
+      p.drawPolygon(up + down);
+    }
+  }
+  p.end();
+  cache.insert(key, result);
+  return result;
+}
+
+}  // namespace
 
 PresetList::PresetList(QWidget *parent) : QWidget(parent), m_hover(-1) {
   setMouseTracking(true);
@@ -196,58 +363,57 @@ void PresetList::setItems(const std::vector<Item> &items,
 }
 
 QSize PresetList::sizeHint() const {
-  return QSize(150, PresetHeight * (int)m_items.size());
+  return QSize(150, PresetHeight * (int)m_items.size() + 3);
 }
 
 void PresetList::paintEvent(QPaintEvent *) {
   QPainter p(this);
+  Atrito::drawWell(p, rect());
+  const AtritoLook &theme = atritoLook();
   p.setFont(Atrito::textFont(14));
   for (int i = 0; i < (int)m_items.size(); i++) {
     const Item &item = m_items[i];
-    const QRect row(0, i * PresetHeight, width(), PresetHeight);
+    const QRect row(2, 2 + i * PresetHeight, width() - 3, PresetHeight);
     const bool on   = item.m_id == m_current;
-    const QColor bg = on             ? Atrito::inkColor()
-                      : i == m_hover ? Atrito::hoverColor()
-                                     : Atrito::paperColor();
-    const QColor fg = on ? Atrito::paperColor() : Atrito::inkColor();
-    p.fillRect(row, bg);
-
-    p.save();
-    p.setRenderHint(QPainter::Antialiasing);
-    p.translate(12, row.y() + 7);
-    QPainterPath stroke(QPointF(7, 16));
-    stroke.cubicTo(18, 2, 26, 22, 36, 12);
-    stroke.cubicTo(43, 5, 50, 6, 55, 11);
-    p.setPen(QPen(fg, qBound(1.2, item.m_size, 13.0), Qt::SolidLine,
-                  Qt::RoundCap));
-    p.drawPath(stroke);
-    p.restore();
+    const QColor fg = on ? QColor(Qt::white) : theme.ink;
+    if (on) {
+      p.fillRect(row, Qt::black);
+      p.fillRect(row.adjusted(0, 1, 0, -1), theme.active);
+      Atrito::drawLamp(p, QPoint(row.x() + 12, row.y() + 14));
+    } else if (i == m_hover)
+      p.fillRect(row, Atrito::hoverColor());
 
     p.setPen(fg);
-    const QRect text = row.adjusted(86, 0, -32, 0);
+    const QRect text = QRect(row.x() + (on ? 23 : 10), row.y() + 3,
+                             row.width() - 50, 22);
     p.drawText(text, Qt::AlignVCenter | Qt::AlignLeft,
                p.fontMetrics().elidedText(item.m_name, Qt::ElideRight,
                                           text.width()));
     if (item.m_number > 0)
-      p.drawText(row.adjusted(0, 0, -12, 0), Qt::AlignVCenter | Qt::AlignRight,
+      p.drawText(QRect(row.x(), row.y() + 3, row.width() - 10, 22),
+                 Qt::AlignVCenter | Qt::AlignRight,
                  QString::number(item.m_number));
+    const BrushLook look = brushLooks(item.m_kind).value(item.m_id);
+    const QPixmap stroke = brushStroke(look, item.m_size, fg);
+    p.drawPixmap(row.x() + (row.width() - StrokeWidth) / 2, row.y() + 24,
+                 stroke);
   }
 }
 
 void PresetList::mousePressEvent(QMouseEvent *e) {
-  const int i = e->pos().y() / PresetHeight;
+  const int i = (e->pos().y() - 2) / PresetHeight;
   if (e->button() == Qt::LeftButton && i >= 0 && i < (int)m_items.size())
     emit chosen(QString(m_items[i].m_id));
 }
 
 void PresetList::contextMenuEvent(QContextMenuEvent *e) {
-  const int i = e->pos().y() / PresetHeight;
+  const int i = (e->pos().y() - 2) / PresetHeight;
   if (i >= 0 && i < (int)m_items.size())
     emit menuRequested(QString(m_items[i].m_id), e->globalPos());
 }
 
 void PresetList::mouseMoveEvent(QMouseEvent *e) {
-  m_hover = e->pos().y() / PresetHeight;
+  m_hover = (e->pos().y() - 2) / PresetHeight;
   update();
 }
 
@@ -264,29 +430,22 @@ FoldHeader::FoldHeader(const QString &text, QWidget *content, bool open,
                        QWidget *parent)
     : QWidget(parent), m_text(text), m_content(content) {
   setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-  setFixedHeight(36);
+  setFixedHeight(35);
   setCursor(Qt::PointingHandCursor);
   m_content->setVisible(open);
 }
 
 void FoldHeader::paintEvent(QPaintEvent *) {
   QPainter p(this);
-  const QColor ink = Atrito::inkColor();
-  p.fillRect(rect(), Atrito::paperColor());
-  p.fillRect(0, 0, width(), 2, ink);
-  p.setPen(ink);
+  const QRect box = rect().adjusted(10, 0, -10, -5);
+  Atrito::drawRaised(p, box,
+                     underMouse() ? Atrito::hoverColor() : atritoLook().body);
+  p.setPen(atritoLook().ink);
   p.setFont(Atrito::textFont(14));
-  p.drawText(rect().adjusted(12, 2, -32, 0), Qt::AlignVCenter | Qt::AlignLeft,
+  p.drawText(box.adjusted(11, 0, -26, 0), Qt::AlignVCenter | Qt::AlignLeft,
              m_text);
-  QPolygonF arrow;
-  if (m_content->isHidden())
-    arrow << QPointF(0, 0) << QPointF(12, 0) << QPointF(6, 8);
-  else
-    arrow << QPointF(0, 8) << QPointF(12, 8) << QPointF(6, 0);
-  p.setRenderHint(QPainter::Antialiasing);
-  p.setPen(Qt::NoPen);
-  p.setBrush(ink);
-  p.drawPolygon(arrow.translated(width() - 24, 15));
+  Atrito::drawArrow(p, QPoint(box.right() - 14, box.center().y()),
+                    !m_content->isHidden(), atritoLook().ink);
 }
 
 void FoldHeader::mousePressEvent(QMouseEvent *e) {
@@ -345,12 +504,695 @@ public:
 
 //-----------------------------------------------------------------------------
 
+//-----------------------------------------------------------------------------
+// The panels of the tools that are not properties: camera, perspective, move
+
+namespace {
+
+// Small pictures to choose from, side by side
+class PictureRow final : public QAbstractButton {
+public:
+  typedef std::function<void(QPainter &, const QRect &, int, const QColor &)>
+      Draw;
+  int m_count, m_pressed = -1;
+  QStringList m_names;
+  bool m_labels;
+  std::function<int()> m_current;
+  Draw m_draw;
+
+  PictureRow(QWidget *parent, const QStringList &names, bool labels,
+             std::function<int()> current, Draw draw)
+      : QAbstractButton(parent)
+      , m_count(names.size())
+      , m_names(names)
+      , m_labels(labels)
+      , m_current(current)
+      , m_draw(draw) {
+    setFixedHeight(labels ? 62 : 44);
+    setFocusPolicy(Qt::NoFocus);
+    setMouseTracking(true);
+  }
+
+protected:
+  QRect rectOf(int i) const {
+    const double step = (width() + 6) / double(m_count);
+    return QRect((int)(i * step), 0, (int)((i + 1) * step) - (int)(i * step) - 6,
+                 height());
+  }
+  int at(const QPoint &pos) const {
+    for (int i = 0; i < m_count; i++)
+      if (rectOf(i).contains(pos)) return i;
+    return -1;
+  }
+  void mousePressEvent(QMouseEvent *e) override {
+    m_pressed = at(e->pos());
+    QAbstractButton::mousePressEvent(e);
+  }
+  void mouseMoveEvent(QMouseEvent *e) override {
+    const int i = at(e->pos());
+    if (!m_labels) setToolTip(i < 0 ? QString() : m_names[i]);
+    QAbstractButton::mouseMoveEvent(e);
+  }
+  void paintEvent(QPaintEvent *) override {
+    QPainter p(this);
+    const AtritoLook &look = atritoLook();
+    const int current      = m_current();
+    for (int i = 0; i < m_count; i++) {
+      const QRect box = rectOf(i);
+      const bool on   = i == current && isEnabled();
+      p.fillRect(box, on ? QColor(Qt::black)
+                     : Preferences::instance()->getIconTheme() ? look.outline
+                                                               : look.off);
+      p.fillRect(box.adjusted(1, 1, -1, -1), on ? look.active : look.well);
+      const QRect picture = m_labels ? box.adjusted(0, 2, 0, -20) : box;
+      p.save();
+      p.setRenderHint(QPainter::Antialiasing);
+      m_draw(p, picture, i,
+             !isEnabled() ? look.off : on ? Atrito::Yellow : look.ink);
+      p.restore();
+      if (!m_labels) continue;
+      p.setFont(Atrito::textFont(13));
+      p.setPen(on ? QColor(Qt::white) : look.ink);
+      p.drawText(QRect(box.x(), box.bottom() - 22, box.width(), 20),
+                 Qt::AlignCenter, m_names[i]);
+    }
+  }
+};
+
+void drawEase(QPainter &p, const QRect &r, int kind, const QColor &color) {
+  const QPointF a(r.x() + 10, r.bottom() - 10), b(r.right() - 9, r.y() + 10);
+  const double lx = b.x() - a.x();
+  QPainterPath path(a);
+  static const double out[] = {0, 0.45, 0.75, 0.05}, in[] = {0, 0.45, 0.05, 0.75};
+  if (kind == 0)
+    path.lineTo(b);
+  else
+    path.cubicTo(QPointF(a.x() + lx * out[kind], a.y() - (kind == 3 ? 12 : 0)),
+                 QPointF(b.x() - lx * in[kind], b.y() + (kind == 2 ? 12 : 0)),
+                 b);
+  p.setPen(QPen(color, 2.6));
+  p.drawPath(path);
+}
+
+AtritoButton *addButton(QVBoxLayout *layout, const QString &text,
+                        const QString &help, std::function<void()> run) {
+  AtritoButton *button = new AtritoButton(text, layout->parentWidget());
+  button->setToolTip(help);
+  QObject::connect(button, &QAbstractButton::clicked, button, run);
+  layout->addWidget(button);
+  layout->addSpacing(5);
+  return button;
+}
+
+QLabel *addLabel(QVBoxLayout *layout, const QString &text) {
+  QLabel *label = new QLabel(text, layout->parentWidget());
+  label->setFont(Atrito::textFont(14));
+  label->setWordWrap(true);
+  layout->addWidget(label);
+  layout->addSpacing(5);
+  return label;
+}
+
+// A line across the panel, in relief
+class Groove final : public QWidget {
+public:
+  Groove(QWidget *parent) : QWidget(parent) { setFixedHeight(16); }
+
+protected:
+  void paintEvent(QPaintEvent *) override {
+    QPainter p(this);
+    p.fillRect(0, 7, width(), 1, atritoLook().shade);
+    p.fillRect(0, 8, width(), 1, atritoLook().light);
+  }
+};
+
+// The layers of the scene, and how far each one is
+class DepthList final : public QWidget {
+  struct Row {
+    int m_col;
+    QString m_name;
+  };
+  std::vector<Row> m_rows;
+  static const int RowHeight = 30;
+
+public:
+  DepthList(QWidget *parent) : QWidget(parent) {}
+  static QString depthName(int depth) {
+    static const QString names[] = {
+        QObject::tr("bem longe"), QObject::tr("longe"), QObject::tr("normal"),
+        QObject::tr("perto"), QObject::tr("bem perto")};
+    return names[qBound(0, depth + 2, 4)];
+  }
+  void refresh() {
+    m_rows.clear();
+    TXsheet *xsh = TApp::instance()->getCurrentXsheet()->getXsheet();
+    for (int c = xsh->getColumnCount() - 1; c >= 0; c--) {
+      TXshColumn *column = xsh->getColumn(c);
+      if (!column || column->folderDepth() > 0 ||
+          (!column->getLevelColumn() && !column->getFolderColumn()) ||
+          (!column->getFolderColumn() && xsh->isColumnEmpty(c)))
+        continue;
+      m_rows.push_back({c, QString::fromStdString(
+                               xsh->getStageObject(TStageObjectId::ColumnId(c))
+                                   ->getName())});
+    }
+    setFixedHeight(std::max(1, (int)m_rows.size()) * RowHeight + 3);
+    update();
+  }
+
+protected:
+  void paintEvent(QPaintEvent *) override {
+    QPainter p(this);
+    const AtritoLook &look = atritoLook();
+    Atrito::drawWell(p, rect());
+    p.setFont(Atrito::textFont(14));
+    p.setPen(look.ink);
+    if (m_rows.empty())
+      p.drawText(rect().adjusted(11, 0, 0, 0), Qt::AlignVCenter,
+                 QObject::tr("Sem camadas ainda"));
+    for (int i = 0; i < (int)m_rows.size(); i++) {
+      const QRect row(2, 2 + i * RowHeight, width() - 3, RowHeight);
+      if (i > 0) p.fillRect(row.x(), row.y(), row.width(), 1, look.line);
+      const QString depth = depthName(AtritoCamera::depth(m_rows[i].m_col));
+      const int w         = p.fontMetrics().horizontalAdvance(depth);
+      p.drawText(row.adjusted(0, 0, -24, 0), Qt::AlignVCenter | Qt::AlignRight,
+                 depth);
+      Atrito::drawArrow(p, QPoint(row.right() - 12, row.center().y()), true,
+                        look.ink);
+      drawLayerPicture(p, QRect(row.x() + 8, row.y() + 6, 29, 19), m_rows[i].m_col);
+      p.drawText(row.adjusted(46, 0, -w - 34, 0),
+                 Qt::AlignVCenter | Qt::AlignLeft,
+                 p.fontMetrics().elidedText(m_rows[i].m_name, Qt::ElideRight,
+                                            row.width() - w - 83));
+    }
+  }
+  void mousePressEvent(QMouseEvent *e) override {
+    const int i = (e->pos().y() - 2) / RowHeight;
+    if (i < 0 || i >= (int)m_rows.size()) return;
+    const int col = m_rows[i].m_col;
+    QMenu menu(this);
+    for (int d = 2; d >= -2; d--) {
+      QAction *action = menu.addAction(depthName(d));
+      action->setData(d);
+      action->setCheckable(true);
+      action->setChecked(AtritoCamera::depth(col) == d);
+    }
+    QAction *action = menu.exec(
+        mapToGlobal(QPoint(width() - 110, 2 + (i + 1) * RowHeight)));
+    if (action) AtritoCamera::setDepth(col, action->data().toInt());
+  }
+};
+
+// The vanishing points, and if the stroke goes to each one
+class SnapList final : public QWidget {
+  std::function<void()> m_changed;
+  static const int RowHeight = 30;
+
+public:
+  SnapList(QWidget *parent, std::function<void()> changed)
+      : QWidget(parent), m_changed(changed) {
+    setFixedHeight(3 * RowHeight + 3);
+    setToolTip(QObject::tr("Clique para o traço seguir, ou não, cada um"));
+  }
+
+protected:
+  void paintEvent(QPaintEvent *) override {
+    QPainter p(this);
+    const AtritoLook &look               = atritoLook();
+    const AtritoPerspective::Data &data = AtritoPerspective::instance()->data();
+    const bool one                       = data.m_points == 1;
+    const QString names[] = {one ? QObject::tr("Ponto de fuga")
+                                 : QObject::tr("Esquerda"),
+                             one ? QObject::tr("Horizonte")
+                                 : QObject::tr("Direita"),
+                             QObject::tr("Vertical")};
+    const QColor colors[] = {QColor(0xd9, 0x8a, 0x8a),
+                             one ? QColor(0x1a, 0x1a, 0x1a)
+                                 : QColor(0x86, 0xa9, 0xd9),
+                             QColor(0x8f, 0x8f, 0x8f)};
+    Atrito::drawWell(p, rect());
+    p.setFont(Atrito::textFont(14));
+    for (int i = 0; i < 3; i++) {
+      const QRect row(2, 2 + i * RowHeight, width() - 3, RowHeight);
+      if (i > 0) p.fillRect(row.x(), row.y(), row.width(), 1, look.line);
+      const QRect box(row.x() + 8, row.center().y() - 6, 14, 14);
+      p.fillRect(box, Qt::black);
+      p.fillRect(box.adjusted(1, 1, -1, -1), colors[i]);
+      p.setPen(data.m_snaps[i] ? look.ink : look.off);
+      p.drawText(row.adjusted(32, 0, 0, 0), Qt::AlignVCenter | Qt::AlignLeft,
+                 names[i]);
+      p.drawText(row.adjusted(0, 0, -9, 0), Qt::AlignVCenter | Qt::AlignRight,
+                 data.m_snaps[i] ? QObject::tr("encaixa") : QObject::tr("livre"));
+    }
+  }
+  void mousePressEvent(QMouseEvent *e) override {
+    const int i = (e->pos().y() - 2) / RowHeight;
+    if (i < 0 || i > 2) return;
+    bool &snaps = AtritoPerspective::instance()->data().m_snaps[i];
+    snaps       = !snaps;
+    m_changed();
+  }
+};
+
+int currentFrame() { return TApp::instance()->getCurrentFrame()->getFrame(); }
+
+}  // namespace
+
+//-----------------------------------------------------------------------------
+
+void BrushPane::buildCamera(QWidget *content, QVBoxLayout *main) {
+  QWidget *widget     = new QWidget(content);
+  QVBoxLayout *layout = new QVBoxLayout(widget);
+  layout->setContentsMargins(10, 0, 10, 2);
+  layout->setSpacing(0);
+  main->addWidget(widget);
+
+  auto dots = []() {
+    TCamera *camera =
+        TApp::instance()->getCurrentScene()->getScene()->getCurrentCamera();
+    return std::max(1.0, camera->getDpi().x);
+  };
+  auto change = [](std::function<void(AtritoCamera::Position &)> edit) {
+    AtritoCamera::Position position = AtritoCamera::position(currentFrame());
+    edit(position);
+    AtritoCamera::setPosition(currentFrame(), position);
+  };
+  addPair(layout, tr("Posição X"), tr("Posição Y"),
+          [=]() {
+            return std::floor(
+                AtritoCamera::position(currentFrame()).m_x * dots() + 0.5);
+          },
+          [=](double v) {
+            change([=](AtritoCamera::Position &p) { p.m_x = v / dots(); });
+          },
+          [=]() {
+            return std::floor(
+                -AtritoCamera::position(currentFrame()).m_y * dots() + 0.5);
+          },
+          [=](double v) {
+            change([=](AtritoCamera::Position &p) { p.m_y = -v / dots(); });
+          });
+  addSlider(layout, tr("Aproximar"), 25, 400, true, false,
+            [=]() {
+              return std::floor(
+                  AtritoCamera::position(currentFrame()).m_zoom * 100 + 0.5);
+            },
+            [=](double v) {
+              change([=](AtritoCamera::Position &p) { p.m_zoom = v / 100; });
+            },
+            " %");
+  addSlider(layout, tr("Girar"), -180, 180, true, false,
+            [=]() {
+              return std::floor(
+                  AtritoCamera::position(currentFrame()).m_angle + 0.5);
+            },
+            [=](double v) {
+              change([=](AtritoCamera::Position &p) { p.m_angle = v; });
+            },
+            "°");
+
+  const QStringList eases = {tr("Constante"), tr("Suave"), tr("Começa devagar"),
+                             tr("Termina devagar")};
+  QHBoxLayout *easeLine   = new QHBoxLayout;
+  QLabel *easeLabel       = new QLabel(tr("Movimento"), widget),
+         *easeName        = new QLabel(widget);
+  easeLabel->setFont(Atrito::textFont(14));
+  easeName->setFont(Atrito::textFont(14));
+  easeLine->addWidget(easeLabel, 1);
+  easeLine->addWidget(easeName);
+  layout->addLayout(easeLine);
+  layout->addSpacing(5);
+  PictureRow *ease = new PictureRow(
+      widget, eases, false, []() { return (int)AtritoCamera::ease(currentFrame()); }, drawEase);
+  layout->addWidget(ease);
+  layout->addSpacing(10);
+  connect(ease, &QAbstractButton::clicked, this, [ease]() {
+    if (ease->m_pressed >= 0)
+      AtritoCamera::setEase(currentFrame(),
+                            (AtritoCamera::Ease)ease->m_pressed);
+  });
+  m_refreshers.push_back([=]() {
+    ease->update();
+    easeName->setText(eases[(int)AtritoCamera::ease(currentFrame())]);
+  });
+
+  addButton(layout, tr("Marcar posição aqui"),
+            tr("A câmera passa por aqui neste quadro. Mover a câmera já marca "
+               "sozinho."),
+            []() { AtritoCamera::addKey(currentFrame()); });
+  addButton(layout, tr("Segurar parada"),
+            tr("Da última posição marcada até este quadro, a câmera não se "
+               "mexe."),
+            []() { AtritoCamera::holdUntil(currentFrame()); });
+  addButton(layout, tr("Enquadrar a camada"),
+            tr("Põe na moldura o que a camada ou a pasta atual mostra neste "
+               "quadro."),
+            []() { AtritoCamera::frameLayer(currentFrame()); });
+  layout->addWidget(new Groove(widget));
+
+  static int impactLength = 10;
+  AtritoCheck *impact = new AtritoCheck(tr("Só um impacto, a partir daqui"), widget);
+  addSlider(layout, tr("Tremida"), 0, 100, true, false,
+            []() { return AtritoCamera::shake(); },
+            [impact](double v) {
+              AtritoCamera::setShake(v, currentFrame(),
+                                     impact->isChecked() ? impactLength : 0);
+            });
+  impact->setToolTip(tr("Treme forte e para em %1 quadros. Desligado, treme na "
+                        "cena toda, como câmera na mão.")
+                         .arg(impactLength));
+  layout->addWidget(impact);
+  layout->addSpacing(8);
+  connect(impact, &QAbstractButton::clicked, this, [impact]() {
+    if (AtritoCamera::shake() > 0)
+      AtritoCamera::setShake(AtritoCamera::shake(), currentFrame(),
+                             impact->isChecked() ? impactLength : 0);
+  });
+  m_refreshers.push_back([impact]() {
+    if (AtritoCamera::shake() > 0)
+      impact->setChecked(AtritoCamera::isShakeImpact());
+  });
+
+  addLabel(layout, tr("Profundidade"))
+      ->setToolTip(tr("O que está longe anda menos quando a câmera se move, e o "
+                      "que está perto anda mais."));
+  DepthList *depths = new DepthList(widget);
+  layout->addWidget(depths);
+  m_refreshers.push_back([depths]() { depths->refresh(); });
+}
+
+//-----------------------------------------------------------------------------
+
+// Where the rectangles and the ellipses are drawn
+void BrushPane::planeChoice(QVBoxLayout *layout,
+                            std::function<bool(AtritoPerspective *)> isUseful) {
+  AtritoPerspective *model = AtritoPerspective::instance();
+  if (!isUseful(model)) return;
+  addLabel(layout, tr("Retângulos e elipses"));
+  AtritoChoice *plane = new AtritoChoice(QString(), layout->parentWidget());
+  layout->addWidget(plane);
+  layout->addSpacing(10);
+  auto planeName = [model](int i) {
+    const std::vector<std::string> all = model->planeNames();
+    return QString::fromStdString(all[qBound(0, i, (int)all.size() - 1)]);
+  };
+  connect(plane, &QAbstractButton::clicked, this, [=]() {
+    QMenu menu(plane);
+    for (int i = 0; i < (int)model->planeNames().size(); i++) {
+      QAction *action = menu.addAction(planeName(i));
+      action->setData(i);
+      action->setCheckable(true);
+      action->setChecked(i == model->data().m_plane);
+    }
+    menu.setMinimumWidth(plane->width());
+    QAction *action = menu.exec(plane->mapToGlobal(QPoint(0, plane->height())));
+    if (!action) return;
+    model->data().m_plane = action->data().toInt();
+    TApp::instance()->getCurrentScene()->setDirtyFlag(true);
+    toolHandle()->notifyToolChanged();
+  });
+  m_refreshers.push_back([=]() {
+    plane->setText(planeName(model->data().m_plane));
+    plane->update();
+  });
+}
+
+//-----------------------------------------------------------------------------
+
+void BrushPane::buildPerspective(QWidget *content, QVBoxLayout *main) {
+  QWidget *widget     = new QWidget(content);
+  QVBoxLayout *layout = new QVBoxLayout(widget);
+  layout->setContentsMargins(10, 0, 10, 2);
+  layout->setSpacing(0);
+  main->addWidget(widget);
+  AtritoPerspective *model = AtritoPerspective::instance();
+  auto changed             = []() {
+    TApp::instance()->getCurrentScene()->setDirtyFlag(true);
+    TApp::instance()->getCurrentScene()->notifySceneChanged();
+    toolHandle()->notifyToolChanged();
+    if (SceneViewer *viewer = TApp::instance()->getActiveViewer())
+      viewer->invalidateAll();
+  };
+
+  PictureRow *points = new PictureRow(
+      widget, {tr("1 ponto"), tr("2 pontos"), tr("3 pontos")}, true,
+      [model]() { return model->data().m_points - 1; },
+      [](QPainter &p, const QRect &r, int i, const QColor &color) {
+        p.setPen(QPen(color, 1.8));
+        const QPointF c = QRectF(r).center() + QPointF(0, 1);
+        auto l          = [&](double x0, double y0, double x1, double y1) {
+          p.drawLine(c + QPointF(x0, y0), c + QPointF(x1, y1));
+        };
+        if (i == 0) {
+          for (double x : {-19.0, 19.0})
+            for (double y : {-13.0, 13.0}) l(0, 0, x, y);
+          l(-21, 0, 21, 0);
+        } else if (i == 1) {
+          l(0, -12, 0, 12);
+          for (double s : {-1.0, 1.0}) {
+            l(0, -12, 20 * s, 0);
+            l(0, 12, 20 * s, 0);
+          }
+          l(-21, 0, 21, 0);
+        } else {
+          l(0, -13, 0, 14);
+          for (double s : {-1.0, 1.0}) {
+            l(0, -13, 20 * s, -6);
+            l(20 * s, -6, 4 * s, 14);
+          }
+          l(-21, -6, 21, -6);
+          l(-4, 14, 4, 14);
+        }
+      });
+  layout->addWidget(points);
+  layout->addSpacing(8);
+  connect(points, &QAbstractButton::clicked, this, [=]() {
+    if (points->m_pressed < 0) return;
+    model->setPoints(points->m_pressed + 1);
+    changed();
+    m_tool = nullptr;
+    QMetaObject::invokeMethod(this, "onToolSwitched", Qt::QueuedConnection);
+  });
+  m_refreshers.push_back([points]() { points->update(); });
+
+  auto commandCheck = [&](const char *command, const QString &text) {
+    AtritoCheck *box = new AtritoCheck(text, widget);
+    layout->addWidget(box);
+    QAction *action = CommandManager::instance()->getAction(command);
+    auto refresh    = [box, action]() { box->setChecked(action->isChecked()); };
+    refresh();
+    connect(action, &QAction::toggled, box, refresh);
+    connect(box, &QAbstractButton::clicked, box, [=]() {
+      action->trigger();
+      refresh();
+      changed();
+    });
+  };
+  commandCheck(MI_PerspectiveGuides, tr("Mostrar as guias"));
+  auto flagCheck = [&](const QString &text, bool AtritoPerspective::Data::*flag) {
+    AtritoCheck *box = new AtritoCheck(text, widget);
+    layout->addWidget(box);
+    connect(box, &QAbstractButton::clicked, this, [=]() {
+      model->data().*flag = box->isChecked();
+      changed();
+    });
+    m_refreshers.push_back([=]() { box->setChecked(model->data().*flag); });
+  };
+  flagCheck(tr("Encaixar o traço à mão livre"),
+            &AtritoPerspective::Data::m_strokes);
+  flagCheck(tr("Encaixar as formas"), &AtritoPerspective::Data::m_shapes);
+  AtritoCheck *locked =
+      new AtritoCheck(tr("Prender os pontos no horizonte"), widget);
+  layout->addWidget(locked);
+  layout->addSpacing(8);
+  connect(locked, &QAbstractButton::clicked, this, [=]() {
+    model->data().m_locked = locked->isChecked();
+    changed();
+  });
+  m_refreshers.push_back(
+      [=]() { locked->setChecked(model->data().m_locked); });
+
+  addLabel(layout, tr("Pontos de fuga"));
+  SnapList *snaps = new SnapList(widget, changed);
+  layout->addWidget(snaps);
+  layout->addSpacing(10);
+  m_refreshers.push_back([snaps]() { snaps->update(); });
+
+  planeChoice(layout, [](AtritoPerspective *) { return true; });
+
+  addSlider(layout, tr("Quantidade de linhas"), 4, 60, true, false,
+            [=]() { return (double)model->data().m_lines; },
+            [=](double v) {
+              model->data().m_lines = (int)v;
+              changed();
+            });
+  addSlider(layout, tr("Força das guias"), 5, 100, true, false,
+            [=]() { return (double)model->data().m_opacity; },
+            [=](double v) {
+              model->data().m_opacity = (int)v;
+              changed();
+            });
+  addButton(layout, tr("Deixar o horizonte reto"), QString(), [=]() {
+    model->levelHorizon();
+    changed();
+  });
+  addButton(layout, tr("Achar pelo desenho"),
+            tr("Risque, por cima do desenho, duas linhas que deveriam se "
+               "encontrar no mesmo ponto. Faça isso para cada ponto de fuga."),
+            [=]() {
+              if (m_tool) m_tool->onPropertyChanged("find");
+              changed();
+            });
+  layout->addSpacing(5);
+  addLabel(layout, tr("Guardadas"));
+  AtritoChoice *saved = new AtritoChoice(tr("Escolher ou guardar..."), widget);
+  layout->addWidget(saved);
+  connect(saved, &QAbstractButton::clicked, this, [=]() {
+    QSettings &settings = atritoSettings();
+    settings.beginGroup("perspectives");
+    const QStringList keys = settings.childKeys();
+    settings.endGroup();
+    QMenu menu(saved);
+    for (const QString &key : keys) {
+      QAction *action = menu.addAction(QString::fromUtf8(
+          QByteArray::fromHex(key.toLatin1())));
+      action->setData(key);
+    }
+    if (!keys.isEmpty()) menu.addSeparator();
+    QAction *keep   = menu.addAction(tr("Guardar esta..."));
+    QMenu *removing = menu.addMenu(tr("Apagar"));
+    removing->setEnabled(!keys.isEmpty());
+    for (const QString &key : keys) {
+      QAction *action = removing->addAction(
+          QString::fromUtf8(QByteArray::fromHex(key.toLatin1())));
+      action->setData("-" + key);
+    }
+    menu.setMinimumWidth(saved->width());
+    QAction *action = menu.exec(saved->mapToGlobal(QPoint(0, saved->height())));
+    if (!action) return;
+    if (action == keep) {
+      bool ok            = false;
+      const QString name = QInputDialog::getText(
+          this, tr("Guardar perspectiva"), tr("Nome:"), QLineEdit::Normal,
+          tr("Rua"), &ok);
+      if (ok && !name.trimmed().isEmpty())
+        settings.setValue(
+            "perspectives/" + QString(name.trimmed().toUtf8().toHex()),
+            QString::fromStdString(model->toString()));
+      return;
+    }
+    const QString key = action->data().toString();
+    if (key.startsWith('-')) {
+      settings.remove("perspectives/" + key.mid(1));
+      return;
+    }
+    model->fromString(
+        settings.value("perspectives/" + key).toString().toStdString());
+    changed();
+    m_tool = nullptr;
+    QMetaObject::invokeMethod(this, "onToolSwitched", Qt::QueuedConnection);
+  });
+}
+
+//-----------------------------------------------------------------------------
+
+void BrushPane::buildMove(QWidget *content, QVBoxLayout *main) {
+  QWidget *widget     = new QWidget(content);
+  QVBoxLayout *layout = new QVBoxLayout(widget);
+  layout->setContentsMargins(10, 0, 10, 2);
+  layout->setSpacing(0);
+  main->addWidget(widget);
+
+  addLabel(layout, tr("O que se move"));
+  AtritoButton *whole = new AtritoButton(tr("A pasta"), widget),
+               *layer = new AtritoButton(tr("Só a camada"), widget);
+  QHBoxLayout *line   = new QHBoxLayout;
+  line->setSpacing(4);
+  for (AtritoButton *button : {whole, layer}) {
+    button->setCheckable(true);
+    line->addWidget(button, 1);
+  }
+  layout->addLayout(line);
+  layout->addSpacing(12);
+  connect(whole, &QAbstractButton::clicked, this,
+          []() { AnimationFolder::setMovesWhole(true); });
+  connect(layer, &QAbstractButton::clicked, this,
+          []() { AnimationFolder::setMovesWhole(false); });
+  m_refreshers.push_back([=]() {
+    whole->setChecked(AnimationFolder::movesWhole());
+    layer->setChecked(!AnimationFolder::movesWhole());
+  });
+
+  typedef TStageObject::Channel Channel;
+  auto object = []() -> TStageObject * {
+    TXsheet *xsh = TApp::instance()->getCurrentXsheet()->getXsheet();
+    const TStageObjectId id =
+        TApp::instance()->getCurrentObject()->getObjectId();
+    return id == TStageObjectId::NoneId || id.isCamera()
+               ? nullptr
+               : xsh->getStageObject(id);
+  };
+  auto get = [=](Channel channel) {
+    TStageObject *o = object();
+    return o ? o->getParam(channel, currentFrame())
+             : channel == TStageObject::T_Scale ? 1.0 : 0.0;
+  };
+  auto set = [=](Channel channel, double value) {
+    TStageObject *o = object();
+    if (!o) return;
+    AtritoCamera::setMove(o->getId(), currentFrame(), channel, value);
+  };
+  const double dots = std::max(
+      1.0, TApp::instance()->getCurrentScene()->getScene()
+               ->getCurrentCamera()->getDpi().x);
+  addPair(layout, tr("Posição X"), tr("Posição Y"),
+          [=]() { return std::floor(get(TStageObject::T_X) * dots + 0.5); },
+          [=](double v) { set(TStageObject::T_X, v / dots); },
+          [=]() { return std::floor(-get(TStageObject::T_Y) * dots + 0.5); },
+          [=](double v) { set(TStageObject::T_Y, -v / dots); });
+  addSlider(layout, tr("Tamanho"), 5, 400, true, false,
+            [=]() { return std::floor(get(TStageObject::T_Scale) * 100 + 0.5); },
+            [=](double v) { set(TStageObject::T_Scale, v / 100); },
+            " %");
+  addSlider(layout, tr("Girar"), -180, 180, true, false,
+            [=]() { return std::floor(get(TStageObject::T_Angle) + 0.5); },
+            [=](double v) { set(TStageObject::T_Angle, v); },
+            "°");
+  addButton(layout, tr("Marcar posição aqui"),
+            tr("Cria um quadro-chave. Mover já marca sozinho."), [=]() {
+              TStageObject *o = object();
+              if (!o || o->isFullKeyframe(currentFrame())) return;
+              AtritoCamera::setMove(
+                  o->getId(), currentFrame(), TStageObject::T_X,
+                  o->getParam(TStageObject::T_X, currentFrame()));
+            });
+  addButton(layout, tr("Voltar ao lugar"),
+            tr("Neste quadro, volta para a posição, o tamanho e o ângulo de "
+               "origem."),
+            [=]() {
+              TUndoManager::manager()->beginBlock();
+              set(TStageObject::T_X, 0);
+              set(TStageObject::T_Y, 0);
+              set(TStageObject::T_Scale, 1);
+              set(TStageObject::T_Angle, 0);
+              TUndoManager::manager()->endBlock();
+            });
+  layout->addSpacing(4);
+  addLabel(layout, tr("Cada mudança vira um quadro-chave. Com duas posições "
+                      "marcadas, o movimento entre elas sai sozinho."));
+}
+
+//-----------------------------------------------------------------------------
+
 bool BrushPane::hasOptions(TTool *tool) {
   if (!tool) return false;
   static const std::set<std::string> others = {
       T_Edit,    T_Selection, T_Skeleton,        T_Plastic, T_Hook,
       T_Tracker, T_Ruler,     T_PerspectiveGrid, T_Symmetry, T_Type,
       T_RGBPicker};
+  if (tool->getName() == T_Camera || tool->getName() == T_Perspective ||
+      tool->getName() == T_Move)
+    return true;
   if (others.count(tool->getName())) return false;
   return true;
 }
@@ -377,12 +1219,15 @@ QString BrushPane::toolName(TTool *tool) {
       {T_Iron, tr("Alisar")},
       {T_Cutter, tr("Cortar")},
       {T_Edit, tr("Mover e girar")},
+      {T_Move, tr("Mover e girar")},
+      {T_Camera, tr("Câmera")},
       {T_Skeleton, tr("Esqueleto")},
       {T_Plastic, tr("Malha")},
       {T_Hook, tr("Ganchos")},
       {T_Tracker, tr("Rastrear")},
       {T_Finger, tr("Borrar")},
       {T_PerspectiveGrid, tr("Perspectiva")},
+      {T_Perspective, tr("Perspectiva")},
       {T_Symmetry, tr("Simetria")},
       {T_Ruler, tr("Régua")},
       {T_Zoom, tr("Lupa")},
@@ -404,7 +1249,8 @@ void BrushPane::installBrushes() {
   };
   const Brush brushes[] = {{"Nanquim", 1, 5, 12, 100},
                            {"Lapis", 1, 2, 4, 70},
-                           {"Marcador", 12, 14, 8, 100}};
+                           {"Marcador", 12, 14, 8, 100},
+                           {"Pincel seco", 8, 14, 8, 100}};
   for (const char *file :
        {"brush_smartraster.txt", "brush_raster.txt", "brush_vector.txt"}) {
     const TFilePath path = ToonzFolder::getMyModuleDir() + file;
@@ -436,6 +1282,11 @@ void BrushPane::installBrushes() {
                         "    </Pressure_Sensitivity>\n")
                     .arg(brush.m_hardness)
                     .arg(QString(brush.m_name) == "Lapis" ? 40 : 100);
+      if (!vector && QString(brush.m_name) == "Pincel seco")
+        text += "    <Brush_Tip_AutoRotate>\n      1 \n"
+                "    </Brush_Tip_AutoRotate>\n    <Brush_Tip_Id>\n      "
+                "\"" + QString::fromStdString(TTextureStyle::staticBrushIdName(
+                    L"Atrito/Cerdas.png")) + "\" \n    </Brush_Tip_Id>\n";
       text += "  </brush>\n";
     }
     text += "</brushes>\n";
@@ -448,6 +1299,16 @@ void BrushPane::installBrushes() {
 void BrushPane::showEvent(QShowEvent *) {
   connect(toolHandle(), SIGNAL(toolSwitched()), this, SLOT(onToolSwitched()));
   connect(toolHandle(), SIGNAL(toolChanged()), this, SLOT(refresh()));
+  // the position of the camera and of the layers
+  TApp *app = TApp::instance();
+  connect(app->getCurrentFrame(), SIGNAL(frameSwitched()), this,
+          SLOT(refreshPosition()));
+  connect(app->getCurrentObject(), SIGNAL(objectSwitched()), this,
+          SLOT(refreshPosition()));
+  connect(app->getCurrentObject(), SIGNAL(objectChanged(bool)), this,
+          SLOT(refreshPosition()));
+  connect(app->getCurrentXsheet(), SIGNAL(xsheetChanged()), this,
+          SLOT(refreshPosition()));
   connect(paletteHandle(), SIGNAL(colorStyleSwitched()), this,
           SLOT(onToolSwitched()));
   connect(paletteHandle(), SIGNAL(paletteSwitched()), this,
@@ -459,6 +1320,16 @@ void BrushPane::showEvent(QShowEvent *) {
 void BrushPane::hideEvent(QHideEvent *) {
   disconnect(toolHandle(), nullptr, this, nullptr);
   disconnect(paletteHandle(), nullptr, this, nullptr);
+  disconnect(TApp::instance()->getCurrentFrame(), nullptr, this, nullptr);
+  disconnect(TApp::instance()->getCurrentObject(), nullptr, this, nullptr);
+  disconnect(TApp::instance()->getCurrentXsheet(), nullptr, this, nullptr);
+}
+
+void BrushPane::refreshPosition() {
+  const std::string id = m_tool ? m_tool->getName() : std::string();
+  if ((id == T_Camera || id == T_Move) &&
+      !TApp::instance()->getCurrentFrame()->isPlaying())
+    refresh();
 }
 
 //-----------------------------------------------------------------------------
@@ -511,7 +1382,7 @@ QStringList BrushPane::favorites(const QStringList &all) const {
   QStringList chosen =
       atritoSettings().contains(key)
           ? atritoSettings().value(key).toStringList()
-          : QStringList({"Nanquim", "Lapis", "Marcador"});
+          : QStringList({"Nanquim", "Lapis", "Marcador", "Pincel seco"});
   QStringList result;
   for (const QString &id : chosen)
     if (all.contains(id)) result << id;
@@ -612,30 +1483,34 @@ void BrushPane::openDialog(const char *which, QWidget *from) {
 void BrushPane::addSlider(QVBoxLayout *layout, const QString &text, double min,
                           double max, bool integer, bool curved,
                           std::function<double()> get,
-                          std::function<void(double)> set) {
+                          std::function<void(double)> set,
+                          const QString &suffix) {
   QWidget *parent = layout->parentWidget();
   QLabel *label   = new QLabel(text, parent);
   label->setFont(Atrito::textFont(14));
   AtritoSlider *slider = new AtritoSlider(parent);
   slider->setRange(0, 1000);
   NumberField *field = new NumberField(parent);
-  field->setObjectName("AtritoField");
+  field->setObjectName("AtritoValue");  // only looks like a field when used
   field->setButtonSymbols(QAbstractSpinBox::NoButtons);
   field->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
   field->setFont(Atrito::textFont(14));
   field->setRange(min, max);
   field->setDecimals(integer ? 0 : 1);
-  field->setFixedSize(48, 25);
+  field->setSuffix(suffix);
+  field->setFixedSize(suffix.isEmpty() ? 54 : 66, 22);
   field->setKeyboardTracking(false);
 
-  layout->addWidget(label);
-  layout->addSpacing(4);
   QHBoxLayout *line = new QHBoxLayout;
-  line->setSpacing(12);
-  line->addWidget(slider, 1);
+  line->setSpacing(6);
+  label->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+  label->setToolTip(text);
+  line->addWidget(label, 1);
   line->addWidget(field);
   layout->addLayout(line);
-  layout->addSpacing(14);
+  layout->addSpacing(3);
+  layout->addWidget(slider);
+  layout->addSpacing(9);
 
   // small sizes are used the most, so they take most of the slider
   // and the field still takes the largest ones
@@ -659,6 +1534,13 @@ void BrushPane::addSlider(QVBoxLayout *layout, const QString &text, double min,
     }
     if (!field->hasFocus() || field->value() != value) field->setValue(value);
   });
+  // dragging is only one change in the history
+  if (m_tool && (m_tool->getName() == T_Camera || m_tool->getName() == T_Move)) {
+    connect(slider, &QAbstractSlider::sliderPressed, this,
+            []() { TUndoManager::manager()->beginBlock(); });
+    connect(slider, &QAbstractSlider::sliderReleased, this,
+            []() { TUndoManager::manager()->endBlock(); });
+  }
   connect(slider, &QAbstractSlider::sliderMoved, this, [=](int position) {
     if (m_refreshing) return;
     set(fromSlider(position));
@@ -669,6 +1551,51 @@ void BrushPane::addSlider(QVBoxLayout *layout, const QString &text, double min,
             set(value);
             field->clearFocus();
           });
+}
+
+//-----------------------------------------------------------------------------
+
+void BrushPane::addPair(QVBoxLayout *layout, const QString &nameA,
+                        const QString &nameB, std::function<double()> getA,
+                        std::function<void(double)> setA,
+                        std::function<double()> getB,
+                        std::function<void(double)> setB) {
+  QWidget *parent   = layout->parentWidget();
+  QGridLayout *grid = new QGridLayout;
+  grid->setHorizontalSpacing(8);
+  grid->setVerticalSpacing(5);
+  const QString names[]                = {nameA, nameB};
+  std::function<double()> gets[]       = {getA, getB};
+  std::function<void(double)> sets[]   = {setA, setB};
+  for (int i = 0; i < 2; i++) {
+    QLabel *label = new QLabel(names[i], parent);
+    label->setFont(Atrito::textFont(14));
+    NumberField *field = new NumberField(parent);
+    field->setObjectName("AtritoField");
+    field->setButtonSymbols(QAbstractSpinBox::NoButtons);
+    field->setFont(Atrito::textFont(14));
+    field->setRange(-100000, 100000);
+    field->setDecimals(0);
+    field->setFixedHeight(28);
+    field->setKeyboardTracking(false);
+    grid->addWidget(label, 0, i);
+    grid->addWidget(field, 1, i);
+    grid->setColumnStretch(i, 1);
+    std::function<double()> get     = gets[i];
+    std::function<void(double)> set = sets[i];
+    m_refreshers.push_back([=]() {
+      const double value = get();
+      if (!field->hasFocus() || field->value() != value) field->setValue(value);
+    });
+    connect(field, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this,
+            [=](double value) {
+              if (m_refreshing) return;
+              set(value);
+              field->clearFocus();
+            });
+  }
+  layout->addLayout(grid);
+  layout->addSpacing(10);
 }
 
 //-----------------------------------------------------------------------------
@@ -739,13 +1666,11 @@ void BrushPane::addProperty(QVBoxLayout *layout, TProperty *property,
           changed(number);
         });
   } else if (TBoolProperty *flag = dynamic_cast<TBoolProperty *>(property)) {
-    QCheckBox *box = new QCheckBox(name, parent);
-    box->setFont(Atrito::textFont(14));
-    box->setFocusPolicy(Qt::NoFocus);
+    AtritoCheck *box = new AtritoCheck(name, parent);
     layout->addWidget(box);
-    layout->addSpacing(10);
+    layout->addSpacing(3);
     m_refreshers.push_back([=]() { box->setChecked(flag->getValue()); });
-    connect(box, &QCheckBox::toggled, this, [=](bool on) {
+    connect(box, &QAbstractButton::toggled, this, [=](bool on) {
       if (m_refreshing) return;
       flag->setValue(on);
       changed(flag);
@@ -753,39 +1678,146 @@ void BrushPane::addProperty(QVBoxLayout *layout, TProperty *property,
   } else if (TEnumProperty *choice = dynamic_cast<TEnumProperty *>(property)) {
     QLabel *label = new QLabel(name, parent);
     label->setFont(Atrito::textFont(14));
-    QComboBox *combo = new QComboBox(parent);
-    combo->setFont(Atrito::textFont(14));
-    combo->setFixedHeight(26);
-    combo->setFocusPolicy(Qt::NoFocus);
-    combo->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+    AtritoChoice *combo = new AtritoChoice(QString(), parent);
     layout->addWidget(label);
     layout->addSpacing(4);
     layout->addWidget(combo);
-    layout->addSpacing(12);
-    m_refreshers.push_back([=]() {
-      const TEnumProperty::Range &range = choice->getRange();
+    layout->addSpacing(9);
+    auto nameOf = [choice](int i) {
       const TEnumProperty::Items &items = choice->getItems();
-      if (combo->count() != (int)range.size()) {
-        combo->clear();
-        for (size_t i = 0; i < range.size(); i++)
-          combo->addItem(items[i].UIName.isEmpty()
-                             ? QString::fromStdWString(range[i])
-                             : items[i].UIName);
-      }
-      combo->setCurrentIndex(choice->getIndex());
+      return items[i].UIName.isEmpty()
+                 ? QString::fromStdWString(choice->getRange()[i])
+                 : items[i].UIName;
+    };
+    m_refreshers.push_back([=]() {
+      const int i = choice->getIndex();
+      combo->setText(i >= 0 && i < (int)choice->getRange().size() ? nameOf(i)
+                                                                  : QString());
+      combo->update();
     });
-    connect(combo, QOverload<int>::of(&QComboBox::activated), this,
-            [=](int index) {
-              if (m_refreshing || index < 0 ||
-                  index >= (int)choice->getRange().size())
-                return;
-              choice->setValue(std::wstring(choice->getRange()[index]));
-              changed(choice);
-            });
+    connect(combo, &QAbstractButton::clicked, this, [=]() {
+      QMenu menu(combo);
+      for (int i = 0; i < (int)choice->getRange().size(); i++) {
+        QAction *action = menu.addAction(nameOf(i));
+        action->setData(i);
+        action->setCheckable(true);
+        action->setChecked(i == choice->getIndex());
+      }
+      menu.setMinimumWidth(combo->width());
+      QAction *action =
+          menu.exec(combo->mapToGlobal(QPoint(0, combo->height())));
+      if (!action) return;
+      choice->setValue(std::wstring(choice->getRange()[action->data().toInt()]));
+      changed(choice);
+    });
   }
 }
 
 //-----------------------------------------------------------------------------
+
+namespace {
+
+// The tips used the most; the last button opens all of them
+class TipRow final : public QAbstractButton {
+  TBrushTipProperty *m_tip;
+
+public:
+  static const int Count = 7;
+  int m_pressed          = -1;
+
+  TipRow(QWidget *parent, TBrushTipProperty *tip)
+      : QAbstractButton(parent), m_tip(tip) {
+    setFixedHeight(32);
+    setFocusPolicy(Qt::NoFocus);
+    setMouseTracking(true);
+    connect(TBrushTipManager::instance(), &TBrushTipManager::itemsUpdated, this,
+            [this]() { update(); });
+    if (TBrushTipManager::instance()->getBrushTipCount() == 0)
+      TBrushTipManager::instance()->loadItems();
+  }
+
+  static QString tipName(int i) {
+    static const QString names[] = {
+        QObject::tr("Redonda"),   QObject::tr("Chanfrada"),
+        QObject::tr("Chata"),     QObject::tr("Triângulo"),
+        QObject::tr("Grão"),      QObject::tr("Cerdas"),
+        QObject::tr("Todas as pontas...")};
+    return names[i];
+  }
+
+  // null for the round one, which needs no picture
+  BrushTipData *tipAt(int i) const {
+    if (i < 1 || i > 5) return nullptr;
+    static const char *files[] = {"", "Chanfrada", "Chata", "Triangulo", "Grao",
+                                  "Cerdas"};
+    TBrushTipManager *manager = TBrushTipManager::instance();
+    for (int t = 0; t < manager->getBrushTipCount(); t++) {
+      BrushTipData *tip = manager->getBrushTip(t);
+      if (tip && tip->m_brushTipFolderName == "Atrito" &&
+          tip->m_brushTipName == files[i])
+        return tip;
+    }
+    return nullptr;
+  }
+
+protected:
+  QRect rectOf(int i) const {
+    const double step = (width() + 4) / double(Count);
+    return QRect((int)(i * step), 0, (int)((i + 1) * step) - (int)(i * step) - 4,
+                 height());
+  }
+  int at(const QPoint &pos) const {
+    for (int i = 0; i < Count; i++)
+      if (rectOf(i).contains(pos)) return i;
+    return -1;
+  }
+  void mousePressEvent(QMouseEvent *e) override {
+    m_pressed = at(e->pos());
+    QAbstractButton::mousePressEvent(e);
+  }
+  void mouseMoveEvent(QMouseEvent *e) override {
+    const int i = at(e->pos());
+    setToolTip(i < 0 ? QString() : tipName(i));
+    QAbstractButton::mouseMoveEvent(e);
+  }
+  void paintEvent(QPaintEvent *) override {
+    QPainter p(this);
+    const AtritoLook &look = atritoLook();
+    BrushTipData *current  = m_tip->getBrushTip();
+    bool found             = false;
+    for (int i = 0; i < Count; i++) {
+      const QRect box = rectOf(i);
+      BrushTipData *tip = tipAt(i);
+      const bool last   = i == Count - 1;
+      const bool on = last ? !found : i == 0 ? !current : tip && tip == current;
+      found = found || on;
+      if (last && !on)
+        Atrito::drawRaised(p, box);
+      else {
+        p.fillRect(box, look.outline);
+        p.fillRect(box.adjusted(1, 1, -1, -1), on ? look.active : look.well);
+      }
+      const QColor color = on ? Atrito::Yellow : look.ink;
+      if (last && !on) {
+        for (int d = -1; d <= 1; d++)
+          p.fillRect(box.center().x() - 1 + d * 6, box.center().y(), 3, 3,
+                     look.ink);
+      } else if (i == 0) {
+        p.setRenderHint(QPainter::Antialiasing);
+        p.setPen(Qt::NoPen);
+        p.setBrush(color);
+        p.drawEllipse(QRectF(box).center(), 8.5, 8.5);
+        p.setRenderHint(QPainter::Antialiasing, false);
+      } else if (BrushTipData *shown = last ? current : tip) {
+        const QImage image = tipImage(shown->m_idName, color, 24);
+        p.drawImage(box.center().x() + 1 - image.width() / 2,
+                    box.center().y() + 1 - image.height() / 2, image);
+      }
+    }
+  }
+};
+
+}  // namespace
 
 void BrushPane::build() {
   m_refreshers.clear();
@@ -794,27 +1826,21 @@ void BrushPane::build() {
   QWidget *content = new QWidget;
   content->setObjectName("BrushContent");
   QVBoxLayout *main = new QVBoxLayout(content);
-  main->setContentsMargins(0, 4, 0, 0);
+  main->setContentsMargins(0, 10, 0, 10);
   main->setSpacing(0);
 
   auto box = [&](int top) {
     QWidget *widget     = new QWidget(content);
     QVBoxLayout *layout = new QVBoxLayout(widget);
-    layout->setContentsMargins(12, top, 12, 4);
+    layout->setContentsMargins(10, top, 10, 2);
     layout->setSpacing(0);
     main->addWidget(widget);
     return layout;
   };
-  auto line = [&]() {
-    QFrame *rule = new QFrame(content);
-    rule->setObjectName("LayersLine");
-    rule->setFixedHeight(2);
-    main->addWidget(rule);
-  };
   auto section = [&](const QString &text) {
     QWidget *widget     = new QWidget(content);
     QVBoxLayout *layout = new QVBoxLayout(widget);
-    layout->setContentsMargins(12, 6, 12, 4);
+    layout->setContentsMargins(14, 2, 14, 6);
     layout->setSpacing(0);
     const bool open = atritoSettings()
                           .value("sections/" + text.toLatin1().toHex(), false)
@@ -846,25 +1872,52 @@ void BrushPane::build() {
     return second ? second->getProperty(name) : nullptr;
   };
 
-  if (!m_tool || !hasOptions(m_tool) || !group ||
-      group->getPropertyCount() == 0) {
+  const std::string toolId = m_tool ? m_tool->getName() : std::string();
+  const bool own = toolId == T_Camera || toolId == T_Perspective ||
+                   toolId == T_Move;
+  if (!own && (!m_tool || !hasOptions(m_tool) || !group ||
+               group->getPropertyCount() == 0)) {
     if (m_tool && !hasOptions(m_tool))
       note(tr("As opções desta ferramenta ficam na barra acima do desenho."));
     else
       note(tr("Esta ferramenta não tem ajustes."));
+  } else if (m_tool->getName() == T_Camera) {
+    buildCamera(content, main);
+  } else if (m_tool->getName() == T_Perspective) {
+    buildPerspective(content, main);
+  } else if (m_tool->getName() == T_Move) {
+    buildMove(content, main);
+  } else if (m_tool->getName() == T_Geometric) {
+    QVBoxLayout *first = box(0);
+    addProperty(first, property("Shape:"));
+    planeChoice(first, [](AtritoPerspective *model) {
+      return model->data().m_placed;
+    });
+    addProperty(first, property("Size:"));
+    addProperty(first, property("Opacity:"));
+    addProperty(first, property("Smooth"));
+    QVBoxLayout *more = section(tr("Cantos e pontas"));
+    for (const char *name : {"Hardness:", "Pencil Mode", "Cap", "Join", "Miter:"})
+      addProperty(more, property(name));
+    QVBoxLayout *rest = section(tr("Polígono, encaixe e vários quadros"));
+    for (const char *name :
+         {"Polygon Sides:", "rotate", "Selective", "Auto Group", "Auto Fill",
+          "Draw Under", "Snap", "Sensitivity:", "Range:"})
+      addProperty(rest, property(name));
   } else if (m_tool->getName() == T_Brush) {
     // favorites, and the others in a section
     TEnumProperty *preset = dynamic_cast<TEnumProperty *>(property("Preset:"));
     PresetList *top = new PresetList(content), *others = nullptr;
-    main->addWidget(top);
-    main->addSpacing(4);
+    QVBoxLayout *topLayout = box(0);
+    topLayout->addWidget(top);
+    topLayout->addSpacing(8);
     QVBoxLayout *all = section(tr("Todos os pincéis"));
-    all->setContentsMargins(0, 0, 0, 10);
+    all->setContentsMargins(10, 0, 10, 10);
     others = new PresetList(all->parentWidget());
     all->addWidget(others);
     all->addSpacing(8);
     QHBoxLayout *saveLine = new QHBoxLayout;
-    saveLine->setContentsMargins(12, 0, 12, 0);
+    saveLine->setContentsMargins(0, 0, 0, 0);
     AtritoButton *save =
         new AtritoButton(tr("+ Guardar este pincel"), all->parentWidget());
     saveLine->addWidget(save);
@@ -898,11 +1951,12 @@ void BrushPane::build() {
                                 .value(key, id == "Nanquim"    ? 5.0
                                             : id == "Lapis"    ? 2.0
                                             : id == "Marcador" ? 14.0
+                                            : id == "Pincel seco" ? 14.0
                                                                : 4.0)
                                 .toDouble();
         const int number = inFirst && first.size() < 3 ? first.size() + 1 : 0;
         (inFirst ? first : rest)
-            .push_back({id, presetName(id), size * 0.86, number});
+            .push_back({id, presetName(id), size, number, brushKind()});
       }
       top->setItems(first, current);
       others->setItems(rest, current);
@@ -917,8 +1971,7 @@ void BrushPane::build() {
           atritoSettings().setValue(key, size->getValue().second);
       });
 
-    line();
-    QVBoxLayout *sliders = box(14);
+    QVBoxLayout *sliders = box(6);
     if (m_myPaint) {
       addProperty(sliders, property("ModifierSize"));
       addProperty(sliders, property("ModifierOpacity"));
@@ -928,6 +1981,28 @@ void BrushPane::build() {
       if (!property("Opacity")) addProperty(sliders, property("Hardness:"));
     }
     addProperty(sliders, property("Smooth:"));
+    if (TBrushTipProperty *tip =
+            m_myPaint ? nullptr
+                      : dynamic_cast<TBrushTipProperty *>(
+                            property("Brush Tip"))) {
+      QLabel *label = new QLabel(tr("Ponta"), content);
+      label->setFont(Atrito::textFont(14));
+      sliders->addWidget(label);
+      sliders->addSpacing(6);
+      TipRow *row = new TipRow(sliders->parentWidget(), tip);
+      sliders->addWidget(row);
+      sliders->addSpacing(9);
+      m_refreshers.push_back([row]() { row->update(); });
+      connect(row, &QAbstractButton::clicked, this, [=]() {
+        const int i = row->m_pressed;
+        if (i == TipRow::Count - 1)
+          openDialog("Brush Tip", row);
+        else if (i >= 0) {
+          tip->setBrushTip(row->tipAt(i));
+          changed(tip);
+        }
+      });
+    }
 
     QVBoxLayout *pressure = section(tr("Pressão da caneta"));
     if (m_myPaint) {
@@ -945,7 +2020,7 @@ void BrushPane::build() {
 
     QVBoxLayout *ends = section(tr("Cantos e pontas"));
     if (property("Brush Tip") && !m_myPaint)
-      dialogButton(ends, tr("Ponta do pincel..."), "Brush Tip");
+      dialogButton(ends, tr("Todas as pontas..."), "Brush Tip");
     if (property("Opacity") && !m_myPaint)
       addProperty(ends, property("Hardness:"));
     for (const char *name :
@@ -959,7 +2034,6 @@ void BrushPane::build() {
           "Paint Behind"})
       addProperty(fit, property(name));
     if (m_myPaint) addProperty(fit, property("ModifierEraser"));
-    line();
   } else {
     // what is used all the time first, the rest in a section
     static const QHash<QString, QStringList> usual = {
@@ -988,7 +2062,6 @@ void BrushPane::build() {
       rest = section(tr("Mais ajustes"));
     }
     for (TProperty *p : others) addProperty(rest, p);
-    line();
   }
   main->addStretch(1);
   m_content = content;
@@ -1044,13 +2117,14 @@ class ColorField final : public QWidget {
   bool m_usable;
   TPixel32 m_oldColor;
 
-  QRect square() const { return QRect(0, 0, width() - 38, height()); }
-  QRect strip() const { return QRect(width() - 26, 0, 26, height()); }
+  static const int Cells = 18, Lines = 8;
+  QRect square() const { return QRect(0, 0, width() - 64, height()); }
+  QRect strip() const { return QRect(width() - 56, 0, 56, height()); }
 
 public:
   ColorField(QWidget *parent)
       : QWidget(parent), m_h(0), m_s(0), m_v(0), m_drag(0), m_usable(false) {
-    setFixedHeight(78);
+    setFixedHeight(91);
   }
 
   void refresh() {
@@ -1072,36 +2146,37 @@ public:
 protected:
   void paintEvent(QPaintEvent *) override {
     QPainter p(this);
-    const QColor ink = Atrito::inkColor();
     const QRect a = square().adjusted(2, 2, -2, -2),
                 b = strip().adjusted(2, 2, -2, -2);
-    p.fillRect(square(), ink);
-    p.fillRect(strip(), ink);
-    if (!m_usable) {
-      p.fillRect(a, Atrito::paperColor());
-      p.fillRect(b, Atrito::paperColor());
-      return;
+    Atrito::drawWell(p, square());
+    Atrito::drawWell(p, strip());
+    if (!m_usable) return;
+    // in squares, but any color between them can be chosen
+    for (int y = 0; y < Lines; y++)
+      for (int x = 0; x < Cells; x++) {
+        const int x0 = a.x() + a.width() * x / Cells,
+                  x1 = a.x() + a.width() * (x + 1) / Cells,
+                  y0 = a.y() + a.height() * y / Lines,
+                  y1 = a.y() + a.height() * (y + 1) / Lines;
+        p.fillRect(x0, y0, x1 - x0, y1 - y0,
+                   QColor::fromHsvF(m_h, x / double(Cells - 1),
+                                    1 - y / double(Lines - 1)));
+      }
+    const int hues = 18;
+    for (int i = 0; i < hues; i++) {
+      const int y0 = b.y() + b.height() * i / hues,
+                y1 = b.y() + b.height() * (i + 1) / hues;
+      p.fillRect(b.x(), y0, b.width(), y1 - y0,
+                 QColor::fromHsvF(i / double(hues), 1, 1));
     }
-    QLinearGradient colors(a.topLeft(), a.topRight());
-    colors.setColorAt(0, Qt::white);
-    colors.setColorAt(1, QColor::fromHsvF(m_h, 1, 1));
-    p.fillRect(a, colors);
-    QLinearGradient shade(a.topLeft(), a.bottomLeft());
-    shade.setColorAt(0, QColor(0, 0, 0, 0));
-    shade.setColorAt(1, Qt::black);
-    p.fillRect(a, shade);
-    QLinearGradient hues(b.topLeft(), b.bottomLeft());
-    for (int i = 0; i <= 6; i++)
-      hues.setColorAt(i / 6.0, QColor::fromHsvF((i % 6) / 6.0, 1, 1));
-    p.fillRect(b, hues);
-
     const QPoint c(a.x() + m_s * (a.width() - 1),
                    a.y() + (1 - m_v) * (a.height() - 1));
     p.setClipRect(a);
     p.setPen(QPen(Qt::black, 1));
-    p.drawRect(c.x() - 7, c.y() - 7, 13, 13);
-    p.setPen(QPen(Qt::white, 2));
-    p.drawRect(c.x() - 5, c.y() - 5, 10, 10);
+    p.drawRect(c.x() - 6, c.y() - 6, 11, 11);
+    p.drawRect(c.x() - 4, c.y() - 4, 7, 7);
+    p.setPen(QPen(Qt::white, 1));
+    p.drawRect(c.x() - 5, c.y() - 5, 9, 9);
     p.setClipRect(b);
     const int y = b.y() + m_h * (b.height() - 1);
     p.fillRect(b.x(), y - 2, b.width(), 5, Qt::black);
@@ -1157,18 +2232,25 @@ private:
 class SwatchGrid final : public QWidget {
   std::vector<int> m_styles;  // -1: new color
 
-  static const int Side = 34, Gap = 11, Margin = 5;
+  static const int Side = 27, Gap = 5, Margin = 7, Least = 16;
 
   int perRow() const {
     return std::max(1, (width() - 2 * Margin + Gap) / (Side + Gap));
   }
+  // the colors, and free places until the second line ends
+  int placeCount() const {
+    const int n = std::max((int)m_styles.size(), 2 * perRow());
+    return (n + perRow() - 1) / perRow() * perRow();
+  }
   QRect rectOf(int i) const {
-    return QRect(Margin + i % perRow() * (Side + Gap),
-                 Margin + i / perRow() * (Side + Gap), Side, Side);
+    const double step = (width() - 2 * Margin + Gap) / double(perRow());
+    const int x       = (int)(i % perRow() * step);
+    return QRect(Margin + x, Margin + i / perRow() * (Side + Gap),
+                 (int)((i % perRow() + 1) * step) - x - Gap, Side);
   }
   int at(const QPoint &pos) const {
     for (int i = 0; i < (int)m_styles.size(); i++)
-      if (rectOf(i).adjusted(-3, -3, 3, 3).contains(pos)) return i;
+      if (rectOf(i).adjusted(-2, -2, 2, 2).contains(pos)) return i;
     return -1;
   }
 
@@ -1190,8 +2272,7 @@ public:
   }
 
   void adjust() {
-    const int rows = ((int)m_styles.size() + perRow() - 1) / perRow();
-    setFixedHeight(std::max(1, rows) * (Side + Gap) - Gap + 2 * Margin);
+    setFixedHeight(placeCount() / perRow() * (Side + Gap) - Gap + 2 * Margin);
   }
 
 protected:
@@ -1202,26 +2283,34 @@ protected:
     TPalette *palette = paletteHandle()->getPalette();
     if (!palette) return;
     const int current = paletteHandle()->getStyleIndex();
-    const QColor ink = Atrito::inkColor(), paper = Atrito::paperColor();
+    const AtritoLook &look = atritoLook();
+    const QColor edge =
+        Preferences::instance()->getIconTheme() ? QColor(Qt::black) : look.off;
+    Atrito::drawWell(p, rect());
+    for (int i = (int)m_styles.size(); i < placeCount(); i++) {
+      p.setPen(edge);
+      p.drawRect(rectOf(i).adjusted(0, 0, -1, -1));
+    }
     for (int i = 0; i < (int)m_styles.size(); i++) {
       const QRect box = rectOf(i);
       if (m_styles[i] < 0) {
-        Atrito::drawFrame(p, box, ink);
-        p.fillRect(box.center().x() - 6, box.center().y(), 14, 2, ink);
-        p.fillRect(box.center().x(), box.center().y() - 6, 2, 14, ink);
+        p.setPen(edge);
+        p.drawRect(box.adjusted(0, 0, -1, -1));
+        p.fillRect(box.center().x() - 4, box.center().y(), 9, 1, look.ink);
+        p.fillRect(box.center().x(), box.center().y() - 4, 1, 9, look.ink);
         continue;
       }
       TColorStyle *style = palette->getStyle(m_styles[i]);
       if (m_styles[i] == current) {
-        p.fillRect(box.adjusted(-5, -5, 5, 5), ink);
-        p.fillRect(box.adjusted(-2, -2, 2, 2), paper);
+        p.fillRect(box.adjusted(-4, -4, 4, 4), Qt::black);
+        p.fillRect(box.adjusted(-2, -2, 2, 2), Qt::white);
       } else
-        p.fillRect(box.adjusted(-2, -2, 2, 2), ink);
+        p.fillRect(box.adjusted(-1, -1, 1, 1), edge);
       const TPixel32 c = style->getMainColor();
       if (c.m < 255) {
         p.fillRect(box, Qt::white);
         for (int y = 0; y < Side; y += 8)
-          for (int x = y % 16; x < Side; x += 16)
+          for (int x = y % 16; x < box.width(); x += 16)
             p.fillRect(QRect(box.x() + x, box.y() + y, 8, 8) & box,
                        QColor(0xbb, 0xbb, 0xbb));
       }
@@ -1323,11 +2412,11 @@ private:
 ColorPane::ColorPane(QWidget *parent) : QFrame(parent) {
   setObjectName("ColorPane");
   QVBoxLayout *layout = new QVBoxLayout(this);
-  layout->setContentsMargins(12, 12, 12, 8);
+  layout->setContentsMargins(10, 10, 10, 10);
   layout->setSpacing(0);
   m_field = new ColorField(this);
   layout->addWidget(m_field);
-  layout->addSpacing(12);
+  layout->addSpacing(8);
 
   QHBoxLayout *names = new QHBoxLayout;
   names->setContentsMargins(2, 0, 2, 0);
@@ -1406,7 +2495,60 @@ ViewerBar::ViewerBar(QWidget *parent, SceneViewer *viewer)
   setFixedHeight(44);
   QHBoxLayout *layout = new QHBoxLayout(this);
   layout->setContentsMargins(10, 2, 10, 0);
-  layout->setSpacing(10);
+  layout->setSpacing(8);
+
+  // with the camera in hand
+  m_throughButton = new AtritoButton(tr("Ver pela câmera"), this);
+  m_throughButton->setCheckable(true);
+  m_throughButton->setToolTip(tr("Mostra só o que sai no vídeo"));
+  layout->addWidget(m_throughButton);
+  connect(m_throughButton, &QAbstractButton::clicked, this, [this]() {
+    m_viewer->setReferenceMode(m_throughButton->isChecked()
+                                   ? SceneViewer::CAMERA_REFERENCE
+                                   : SceneViewer::NORMAL_REFERENCE);
+    m_viewer->fitToCamera();
+  });
+  AtritoButton *path = AtritoButton::forCommand(MI_CameraPath, tr("Trajeto"), this);
+  layout->addWidget(path);
+  AtritoButton *safe =
+      AtritoButton::forCommand(MI_SafeArea, tr("Área segura"), this);
+  layout->addWidget(safe);
+  AtritoButton *safeMenu = new AtritoButton(QString(QChar(0x25be)), this);
+  safeMenu->setFixedWidth(26);
+  safeMenu->setToolTip(tr("Escolher a área segura"));
+  layout->addSpacing(-6);
+  layout->addWidget(safeMenu);
+  connect(safeMenu, &QAbstractButton::clicked, this, [this, safeMenu]() {
+    QMenu menu(safeMenu);
+    AtritoScene::Extras &extras = AtritoScene::extras();
+    for (const AtritoScene::SafeArea &area : AtritoScene::safeAreas()) {
+      QAction *action = menu.addAction(area.m_name);
+      action->setCheckable(true);
+      action->setChecked(extras.m_safe.m_name == area.m_name);
+      connect(action, &QAction::triggered, this, [this, area]() {
+        AtritoScene::extras().m_safe = area;
+        TApp::instance()->getCurrentScene()->setDirtyFlag(true);
+        QAction *show = CommandManager::instance()->getAction(MI_SafeArea);
+        if (show && !show->isChecked()) show->trigger();
+        m_viewer->invalidateAll();
+      });
+    }
+    menu.addSeparator();
+    menu.addAction(CommandManager::instance()->getAction(MI_SceneSize));
+    menu.exec(safeMenu->mapToGlobal(QPoint(0, 0)) -
+              QPoint(0, menu.sizeHint().height()));
+  });
+  m_cameraButtons = {m_throughButton, path, safe, safeMenu};
+
+  m_snapButton = AtritoButton::forCommand(MI_PerspectiveSnap,
+                                          tr("Encaixar na perspectiva"), this);
+  m_snapButton->setHelp(tr("O traço segue o ponto de fuga mais próximo. Segure "
+                           "Alt para um traço livre"));
+  layout->addWidget(m_snapButton);
+  m_guidesButton = AtritoButton::forCommand(MI_PerspectiveGuides,
+                                            tr("Mostrar guias"), this);
+  layout->addWidget(m_guidesButton);
+
   AtritoButton *onion =
       AtritoButton::forCommand(MI_OnionSkin, tr("Papel-cebola"), this);
   onion->setHelp(tr("Mostra o desenho anterior e o próximo por transparência. "
@@ -1430,7 +2572,7 @@ ViewerBar::ViewerBar(QWidget *parent, SceneViewer *viewer)
     menu.exec(onionMenu->mapToGlobal(QPoint(0, 0)) -
               QPoint(0, menu.sizeHint().height()));
   });
-  layout->addSpacing(-8);
+  layout->addSpacing(-6);
   layout->addWidget(onionMenu);
   AtritoButton *lightTable =
       AtritoButton::forCommand(MI_ToggleLightTable, tr("Clarear outras"), this);
@@ -1456,16 +2598,21 @@ ViewerBar::ViewerBar(QWidget *parent, SceneViewer *viewer)
   m_moreButton = new AtritoButton(tr("Mais..."), this);
   layout->addWidget(m_moreButton);
   layout->addStretch(1);
-  m_sizeLabel = new QLabel(this);
-  m_sizeLabel->setFont(Atrito::textFont(14));
-  layout->addWidget(m_sizeLabel);
-  AtritoButton *fit = new AtritoButton(tr("Ajustar à tela"), this);
-  layout->addWidget(fit);
+  AtritoButton *paper = new AtritoButton(tr("Papel inteiro"), this);
+  layout->addWidget(paper);
+  connect(paper, &QAbstractButton::clicked, viewer,
+          [viewer]() { viewer->fitToPaper(); });
+  m_fitButton = new AtritoButton(tr("Ajustar ao vídeo"), this);
+  layout->addWidget(m_fitButton);
+  m_drawingButtons = {onion, onionMenu, lightTable, m_flipButton, m_moreButton};
+  connect(toolHandle(), SIGNAL(toolSwitched()), this, SLOT(refresh()));
+  connect(toolHandle(), SIGNAL(toolChanged()), this, SLOT(refresh()));
+  connect(viewer, SIGNAL(onZoomChanged()), this, SLOT(refresh()));
 
   connect(m_flipButton, SIGNAL(clicked()), viewer, SLOT(flipX()));
   connect(viewer, SIGNAL(onFlipHChanged(bool)), m_flipButton,
           SLOT(setChecked(bool)));
-  connect(fit, SIGNAL(clicked()), viewer, SLOT(fitToCamera()));
+  connect(m_fitButton, SIGNAL(clicked()), viewer, SLOT(fitToCamera()));
   TSceneHandle *scene = TApp::instance()->getCurrentScene();
   connect(scene, SIGNAL(sceneSwitched()), this, SLOT(refresh()));
   connect(scene, SIGNAL(sceneChanged()), this, SLOT(refresh()));
@@ -1562,18 +2709,177 @@ void ViewerBar::fillOnionMenu(QMenu *menu) {
 void ViewerBar::paintEvent(QPaintEvent *) {
   QPainter p(this);
   p.fillRect(rect(), Atrito::paperColor());
-  p.fillRect(0, 0, width(), 2, Atrito::inkColor());
 }
 
 void ViewerBar::showEvent(QShowEvent *) { refresh(); }
 
 void ViewerBar::refresh() {
   if (!isVisible()) return;
+  TTool *tool          = toolHandle()->getTool();
+  const std::string id = tool ? tool->getName() : std::string();
+  const bool camera    = id == T_Camera;
+  const bool guides =
+      !camera && (id == T_Perspective || AtritoPerspective::instance()->data().m_placed);
+  for (AtritoButton *button : m_cameraButtons) button->setVisible(camera);
+  for (AtritoButton *button : m_drawingButtons) button->setVisible(!camera);
+  m_snapButton->setVisible(guides);
+  m_guidesButton->setVisible(guides);
+  // without room for everything, the menu has the rest
+  m_drawingButtons[2]->setVisible(!camera && !(guides && width() < 1060));
+  m_throughButton->setChecked(m_viewer->isCameraView());
+  m_fitButton->setText(camera ? tr("Ajustar à câmera") : tr("Ajustar ao vídeo"));
+}
+
+//=============================================================================
+// InfoBar
+//-----------------------------------------------------------------------------
+
+InfoBar::InfoBar(QWidget *parent) : QWidget(parent), m_viewer(nullptr) {
+  setFixedHeight(26);
+  setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+  setFont(Atrito::textFont(13));
+  TApp *app = TApp::instance();
+  connect(app, SIGNAL(activeViewerChanged()), this, SLOT(onViewerChanged()));
+  connect(toolHandle(), SIGNAL(toolSwitched()), this, SLOT(refresh()));
+  connect(app->getCurrentScene(), SIGNAL(sceneSwitched()), this,
+          SLOT(refresh()));
+  connect(app->getCurrentScene(), SIGNAL(sceneChanged()), this,
+          SLOT(refresh()));
+  connect(app->getCurrentScene(), SIGNAL(nameSceneChanged()), this,
+          SLOT(refresh()));
+  QTimer *timer = new QTimer(this);
+  connect(timer, SIGNAL(timeout()), this, SLOT(refresh()));
+  timer->start(10000);
+}
+
+void InfoBar::onViewerChanged() {
+  SceneViewer *viewer = TApp::instance()->getActiveViewer();
+  if (viewer == m_viewer) return;
+  if (m_viewer) {
+    m_viewer->removeEventFilter(this);
+    disconnect(m_viewer, nullptr, this, nullptr);
+  }
+  m_viewer = viewer;
+  if (!viewer) return;
+  viewer->installEventFilter(this);
+  connect(viewer, &QObject::destroyed, this, [this]() { m_viewer = nullptr; });
+  connect(viewer, SIGNAL(onZoomChanged()), this, SLOT(refresh()));
+  refresh();
+}
+
+bool InfoBar::eventFilter(QObject *object, QEvent *e) {
+  QPointF pos;
+  if (e->type() == QEvent::MouseMove)
+    pos = static_cast<QMouseEvent *>(e)->localPos();
+  else if (e->type() == QEvent::TabletMove)
+    pos = static_cast<QTabletEvent *>(e)->posF();
+  else
+    return false;
   ToonzScene *scene = TApp::instance()->getCurrentScene()->getScene();
-  if (!scene || !scene->getCurrentCamera()) return;
-  const TDimension size = scene->getCurrentCamera()->getRes();
-  m_sizeLabel->setText(
-      QString("%1 %2 %3").arg(size.lx).arg(QChar(0xd7)).arg(size.ly));
+  TCamera *camera   = scene ? scene->getCurrentCamera() : nullptr;
+  if (object != m_viewer || !camera || m_viewer->is3DView()) return false;
+  const TPointD p      = m_viewer->winToWorld(pos * m_viewer->devicePixelRatioF());
+  const TRectD area    = camera->getStageRect();
+  const TDimension res = camera->getRes();
+  if (area.getLx() <= 0 || area.getLy() <= 0) return false;
+  const QString text =
+      QString("X %1  Y %2")
+          .arg((int)std::floor((p.x - area.x0) / area.getLx() * res.lx))
+          .arg((int)std::floor((area.y1 - p.y) / area.getLy() * res.ly));
+  if (text != m_position) {
+    m_position = text;
+    update();
+  }
+  return false;
+}
+
+void InfoBar::refresh() {
+  static const QHash<QString, QString> hints = {
+      {T_Brush, tr("desenha à mão livre, com a pressão da caneta")},
+      {T_Geometric, tr("arraste para fazer a forma; Shift deixa regular")},
+      {T_Type, tr("clique no desenho e escreva")},
+      {T_Eraser, tr("apaga linhas e áreas")},
+      {T_Selection,
+       tr("arraste em volta para escolher; depois mova, gire ou aumente")},
+      {T_Fill, tr("preenche a área fechada com a cor atual")},
+      {T_PaintBrush, tr("pinta sem cobrir a linha")},
+      {T_Tape, tr("fecha os buracos da linha, para o balde não vazar")},
+      {T_StylePicker, tr("clique num traço ou área para usar a cor dela")},
+      {T_RGBPicker, tr("pega qualquer cor da tela")},
+      {T_Move, tr("arraste para mover a camada ou a pasta inteira")},
+      {T_Camera, tr("arraste a moldura para mover, os cantos para aproximar, "
+                    "a bolinha para girar")},
+      {T_Perspective,
+       tr("arraste o horizonte e os pontos de fuga; depois é só desenhar")},
+      {T_Symmetry, tr("repete o traço do outro lado do eixo")},
+      {T_Ruler, tr("arraste para medir distância e ângulo")},
+      {T_Zoom, tr("arraste para aproximar e afastar")},
+      {T_Rotate, tr("arraste para girar a tela, sem mexer no desenho")},
+      {T_Hand, tr("arraste para andar pela tela")},
+  };
+  TTool *tool = toolHandle()->getTool();
+  if (tool) {
+    const QString id = QString::fromStdString(tool->getName());
+    m_hint           = BrushPane::toolName(tool);
+    QAction *action =
+        CommandManager::instance()->getAction(tool->getName().c_str());
+    if (action && !action->shortcut().isEmpty())
+      m_hint += " (" + action->shortcut().toString(QKeySequence::NativeText) +
+                ")";
+    if (hints.contains(id)) m_hint += ": " + hints.value(id);
+  }
+  if (m_viewer) {
+    TAffine aff = m_viewer->getViewMatrix() *
+                  m_viewer->getNormalZoomScale().inv();
+    m_zoom = tr("Zoom %1 %")
+                 .arg(qRound(100 * std::sqrt(std::abs(aff.det()))));
+  }
+  TSceneHandle *handle = TApp::instance()->getCurrentScene();
+  ToonzScene *scene    = handle->getScene();
+  if (scene && scene->getCurrentCamera()) {
+    const TDimension size = scene->getCurrentCamera()->getRes();
+    m_size = QString("%1 %2 %3").arg(size.lx).arg(QChar(0xd7)).arg(size.ly);
+    const QFileInfo file(
+        scene->decodeFilePath(scene->getScenePath()).getQString());
+    if (scene->isUntitled() || !file.exists())
+      m_saved = tr("Ainda não foi salvo");
+    else {
+      const qint64 seconds =
+          file.lastModified().secsTo(QDateTime::currentDateTime());
+      m_saved = seconds < 60     ? tr("Salvo agora há pouco")
+                : seconds < 7200 ? tr("Salvo há %1 min").arg(seconds / 60)
+                                 : tr("Salvo há %1 horas").arg(seconds / 3600);
+    }
+  }
+  update();
+}
+
+void InfoBar::paintEvent(QPaintEvent *) {
+  QPainter p(this);
+  const AtritoLook &look = atritoLook();
+  p.fillRect(rect(), look.body);
+  p.fillRect(0, 0, width(), 1, look.outline);
+  p.fillRect(0, 1, width(), 1, look.light);
+  int right      = width() - 6;
+  auto cell      = [&](int left, int end, const QString &text) {
+    const QRect box(left, 4, end - left, 20);
+    p.fillRect(box, look.light);
+    p.fillRect(box.adjusted(0, 0, -1, -1), look.shade);
+    p.fillRect(box.adjusted(1, 1, -1, -1), look.body);
+    p.setPen(look.ink);
+    p.drawText(box.adjusted(9, 0, -6, 0),
+               Qt::AlignVCenter | Qt::AlignLeft | Qt::TextSingleLine,
+               fontMetrics().elidedText(text, Qt::ElideRight, box.width() - 14));
+  };
+  const std::pair<QString, int> cells[] = {{m_saved, 170},
+                                           {m_size, 108},
+                                           {m_zoom, 98},
+                                           {m_position, 130}};
+  for (const auto &item : cells) {
+    cell(right - item.second, right, item.first);
+    right -= item.second + 4;
+  }
+  cell(6, right, m_hint);
 }
 
 //=============================================================================
@@ -1583,7 +2889,7 @@ void ViewerBar::refresh() {
 FunctionSearch::FunctionSearch(QWidget *parent) : QLineEdit(parent) {
   setObjectName("FunctionSearch");
   setFont(Atrito::textFont(14));
-  setFixedHeight(34);
+  setFixedHeight(28);
   setMinimumWidth(120);
   setMaximumWidth(290);
   setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
@@ -1603,12 +2909,18 @@ FunctionSearch::FunctionSearch(QWidget *parent) : QLineEdit(parent) {
 }
 
 void FunctionSearch::paintEvent(QPaintEvent *e) {
+  {
+    QPainter p(this);
+    Atrito::drawWell(p, rect());
+  }
   QLineEdit::paintEvent(e);
   QPainter p(this);
-  p.setRenderHint(QPainter::Antialiasing);
-  p.setPen(QPen(Atrito::inkColor(), 2));
-  p.drawEllipse(QPointF(17, 15.5), 4.5, 4.5);
-  p.drawLine(QPointF(20.5, 19), QPointF(25, 23.5));
+  const QColor ink = Atrito::inkColor();
+  p.translate(10, height() / 2 - 6);
+  for (const QRect &r :
+       {QRect(3, 0, 5, 2), QRect(1, 2, 2, 5), QRect(8, 2, 2, 5),
+        QRect(3, 7, 5, 2), QRect(9, 8, 2, 2), QRect(11, 10, 2, 2)})
+    p.fillRect(r, ink);
 }
 
 void FunctionSearch::search() {
@@ -1628,6 +2940,17 @@ void FunctionSearch::search() {
     for (QAction *action : actions) {
       const QString name = withoutAccents(action->text());
       if (name.isEmpty() || seen.contains(name)) continue;
+      // put away for now: they come back when they are ready
+      static const QSet<QAction *> away = []() {
+        QSet<QAction *> actions;
+        for (const char *id :
+             {T_Skeleton, T_Plastic, T_Hook, T_Tracker, MI_Tracking,
+              MI_OpenSchematic, MI_InsertFx, MI_FxParamEditor, MI_NewOutputFx,
+              MI_OpenStopMotionPanel})
+          actions.insert(CommandManager::instance()->getAction(id));
+        return actions;
+      }();
+      if (type == StopMotionCommandType || away.contains(action)) continue;
       bool all = true;
       for (const QString &word : words) all = all && name.contains(word);
       if (!all) continue;

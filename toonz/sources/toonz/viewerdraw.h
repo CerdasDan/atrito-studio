@@ -44,7 +44,9 @@ void drawDisk(int &tableDLId);
 void drawFieldGuide();
 void drawColorcard(UCHAR channel);
 bool getShowFieldGuide();
-void drawSafeArea();
+void drawSafeArea(double pixelSize);
+//! Atrito Studio: the edge of the paper, in the stage
+void drawPaper(double pixelSize, double scale);
 
 unsigned int createDiskDisplayList();
 

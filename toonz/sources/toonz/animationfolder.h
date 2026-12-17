@@ -54,6 +54,7 @@ private:
 private slots:
   void onHistoryChanged();
   void onXsheetSwitched();
+  void onObjectSwitched();
   void onTimeout();
 };
 
@@ -73,6 +74,25 @@ int getFolder(TXsheet *xsh, int col);
 int getTimingLayer(TXsheet *xsh, int folderCol);
 //! True when the layer has, or may have, a timing of its own
 bool isLoose(TXsheet *xsh, int col);
+
+//! An animation folder whose drawing lasts that many frames
+void createFolder(int frames);
+
+//! Where a drawing dropped at that time would go: the row it would be before,
+//! or -1 when it would stay in its place
+int getDropRow(TXsheet *xsh, int col, int first, int last, double time);
+//! Returns the new row of the drawing, or -1. Can be undone, and the other
+//! layers of the folder follow
+int moveDrawing(int col, int first, int last, int before);
+
+//! The layers are linked to their folder, so that moving it moves them all.
+//! Nothing changes of place: the folders start in the origin
+void linkLayers(TXsheet *xsh);
+//! The tool that moves things takes the whole folder, or only the layer
+bool movesWhole();
+void setMovesWhole(bool on);
+//! Gives that tool the folder or the layer, according to movesWhole()
+void chooseMoved();
 
 //! The new line layers are vector levels, and not raster ones
 bool isLineVector();

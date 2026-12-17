@@ -216,6 +216,7 @@ public:
   // Atrito Studio: striped bar with the title in the middle, set by the theme
   bool isStriped() const { return m_striped; }
   void setStriped(bool on) { m_striped = on; }
+  QRect boxRect() const { return QRect(8, (height() - 1 - 11) / 2, 11, 11); }
 
 protected:
   void resizeEvent(QResizeEvent *e) override;

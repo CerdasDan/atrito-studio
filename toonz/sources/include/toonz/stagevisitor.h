@@ -226,6 +226,7 @@ private:
     bool m_whiteTransp;    //!< Whether white must be intended as transparent
 
     TPixel32 m_filterColor;
+    int m_blendMode = 0;  // a TXshColumn::BlendMode
 
   public:
     Node(const TRasterP &raster, TPalette *palette, int alpha,
@@ -292,6 +293,9 @@ public:
   TRasterP getRaster(int index, QTransform &matrix);
 
   void flushRasterImages();
+  //! Before and after a layer that is mixed in its own way
+  bool isBlended(const Player &player) const;
+  void drawBlended(TVectorImage *vi, const TVectorRenderData &rd, int mode);
   void drawRasterImages(QPainter &p, QPolygon cameraRect);
 
   void enableSingleColumn(bool on) { m_singleColumnEnabled = on; }

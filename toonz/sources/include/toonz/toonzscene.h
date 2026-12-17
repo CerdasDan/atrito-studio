@@ -74,6 +74,11 @@ public:
             once a proper path is specified by the user.                      */
 
   void setUntitled();  //!< Marks the scene as explicitly untitled.
+  //! Atrito Studio: size of the new drawings, relative to the camera. It is not
+  //! saved in the scene
+  double getPaperScale() const { return m_paperScale; }
+  void setPaperScale(double scale) { m_paperScale = scale; }
+
   bool isUntitled()
       const;  //!< Returns whether the scene path is empty, or the scene
               //!  is explicitly untitled.  \sa  Member function setUntitled().
@@ -291,6 +296,7 @@ private:
   std::shared_ptr<TProject> m_project;
   TContentHistory *m_contentHistory;
   bool m_isUntitled;              //!< Whether the scene is untitled.
+  double m_paperScale = 1;        //!< Atrito Studio: see getPaperScale()
                                   //!  \sa  The setUntitled() member function.
   VersionNumber m_versionNumber;  // last saved scene file version. Note that
                                   // currently it is not match with OT version.

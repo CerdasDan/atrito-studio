@@ -99,12 +99,12 @@ public:
 
 class LeftToRightOrientation : public Orientation {
   const int CELL_WIDTH           = 50;
-  int BASE_CELL_HEIGHT           = 30;
+  int BASE_CELL_HEIGHT           = 24;
   const int CELL_DRAG_HEIGHT     = 7;
   const int EXTENDER_WIDTH       = 8;
   const int EXTENDER_HEIGHT      = 12;
   const int SOUND_PREVIEW_HEIGHT = 6;
-  const int FRAME_HEADER_HEIGHT  = 30;
+  const int FRAME_HEADER_HEIGHT  = 25;
   const int ONION_X = 0, ONION_Y = 0;
   const int ONION_SIZE         = 19;
   const int ONION_DOT_SIZE     = 8;
@@ -115,7 +115,7 @@ class LeftToRightOrientation : public Orientation {
   int BASE_ICONS_WIDTH         = 0;  // the buttons are in the Layers panel
   const int THUMBNAIL_WIDTH    = 30;
   const int LAYER_NUMBER_WIDTH = 0;
-  const int LAYER_NAME_WIDTH   = 116;
+  const int LAYER_NAME_WIDTH   = 136;
   int BASE_LAYER_HEADER_WIDTH =
       BASE_ICONS_WIDTH + THUMBNAIL_WIDTH + LAYER_NUMBER_WIDTH + LAYER_NAME_WIDTH;
   const int FOLDED_LAYER_HEADER_HEIGHT = 8;
@@ -1624,15 +1624,15 @@ LeftToRightOrientation::LeftToRightOrientation(QString layout) {
         PredefinedRect::ONION, PredefinedRect::ONION_DOT_FIXED,
         PredefinedRect::ONION_FIXED_DOT_AREA})
     addRect(which, QRect());
-  QRect onionArea(0, 21, CELL_WIDTH, 7);
+  QRect onionArea(0, 18, CELL_WIDTH, 5);
   // only shown: they are chosen in the menu of the Onion Skin button
   addRect(PredefinedRect::ONION_AREA, QRect());
   addRect(PredefinedRect::ONION_DOT_AREA, QRect());
   addRect(PredefinedRect::ONION_DOT,
-          QRect((CELL_WIDTH - 6) / 2, onionArea.top(), 6, 6));
-  addRect(PredefinedRect::SHIFTTRACE_DOT_AREA, QRect(0, 16, CELL_WIDTH, 12));
+          QRect((CELL_WIDTH - 6) / 2, onionArea.top(), 6, 5));
+  addRect(PredefinedRect::SHIFTTRACE_DOT_AREA, QRect(0, 13, CELL_WIDTH, 12));
   addRect(PredefinedRect::SHIFTTRACE_DOT,
-          QRect((CELL_WIDTH - SHIFTTRACE_DOT_SIZE) / 2, 16, SHIFTTRACE_DOT_SIZE,
+          QRect((CELL_WIDTH - SHIFTTRACE_DOT_SIZE) / 2, 13, SHIFTTRACE_DOT_SIZE,
                 SHIFTTRACE_DOT_SIZE));
   addRect(PredefinedRect::PLAY_RANGE, QRect(0, 0, CELL_WIDTH, PLAY_MARKER_SIZE));
 

@@ -6,6 +6,7 @@
 // Tnz6 includes
 #include "menubar.h"
 #include "atritopanels.h"
+#include "atritoscene.h"
 #include "menubarcommandids.h"
 #include "animationfolder.h"
 #include "xsheetviewer.h"
@@ -85,7 +86,7 @@ TEnv::IntVar ACheckToggleAction("ACheckToggleAction", 0);
 TEnv::IntVar LinkToggleAction("LinkToggleAction", 0);
 // Atrito Studio: all it has is in the menus; it can be shown again in View
 TEnv::IntVar ShowMainToolbarAction("ShowMainToolbarAction", 0);
-TEnv::IntVar ShowStatusBarAction("ShowStatusBarAction", 0);
+TEnv::IntVar ShowStatusBarAction("ShowStatusBarAction", 1);
 // TEnv::IntVar DockingCheckToggleAction("DockingCheckToggleAction", 1);
 TEnv::IntVar ShiftTraceToggleAction("ShiftTraceToggleAction", 0);
 TEnv::IntVar EditShiftToggleAction("EditShiftToggleAction", 0);
@@ -246,6 +247,8 @@ void Room::setName(QString name) {
     m_trName = tr("Timing");
   else if (m_name == "FX")
     m_trName = tr("FX");
+  else if (m_name == "Camera")
+    m_trName = tr("Camera");
   else if (m_name == "Browser")
     m_trName = tr("Browser");
   else if (m_name == "History")
@@ -463,6 +466,7 @@ centralWidget->setLayout(centralWidgetLayout);*/
   setStatusBar(m_statusBar);
   m_statusBar->setVisible(ShowStatusBarAction == 1 ? true : false);
   TApp::instance()->setStatusBar(m_statusBar);
+  m_statusBar->setInfoBar(new InfoBar(m_statusBar));
 
   m_aboutPopup = new AboutPopup(this);
 
@@ -666,25 +670,6 @@ void MainWindow::readSettings(const QString &argumentLayoutFileName) {
     m_stackedWidget->addWidget(room2D);
     rooms.push_back(room2D);
 
-    // Stop Motion Room
-    Room *roomStopMotion = createStopMotionRoom();
-    m_stackedWidget->addWidget(roomStopMotion);
-    rooms.push_back(roomStopMotion);
-
-    // Timing Room
-    Room *roomTiming = createTimingRoom();
-    m_stackedWidget->addWidget(roomTiming);
-    rooms.push_back(roomTiming);
-
-    // FX Room
-    Room *roomFX = createFXRoom();
-    m_stackedWidget->addWidget(roomFX);
-    rooms.push_back(roomFX);
-
-    // BrowserRoom
-    Room *browserRoom = createBrowserRoom();
-    m_stackedWidget->addWidget(browserRoom);
-    rooms.push_back(browserRoom);
   }
 
   /*- If the layout files were loaded from template, then save them as private
@@ -1089,7 +1074,11 @@ void MainWindow::onHistoryChanged() {
 //-----------------------------------------------------------------------------
 
 void MainWindow::onNewScene() {
-  IoCmd::newScene();
+  // the first one, of the program itself, comes without questions
+  if (!isVisible())
+    IoCmd::newScene();
+  else if (!ScenePopup::createScene(this))
+    return;
   CommandManager *cm = CommandManager::instance();
   cm->setChecked(MI_ShiftTrace, false);
   cm->setChecked(MI_EditShift, false);
@@ -1272,6 +1261,13 @@ void MainWindow::onCurrentRoomChanged(int newRoomIndex) {
   }
   m_oldRoomIndex = newRoomIndex;
   TSelection::setCurrent(0);
+
+  // Atrito Studio: the Camera room is the same desk, with the camera in hand
+  const bool camera = newRoom->getName() == "Camera";
+  TTool *tool       = TApp::instance()->getCurrentTool()->getTool();
+  const bool inHand = tool && tool->getName() == T_Camera;
+  if (camera != inHand)
+    CommandManager::instance()->execute(camera ? T_Camera : T_Brush);
 }
 
 //-----------------------------------------------------------------------------
@@ -1474,6 +1470,15 @@ void MainWindow::onActiveViewerChanged() {
   CommandManager::instance()
       ->getAction(MI_ToggleViewerSubCameraPreview)
       ->setChecked(subCamPrev);
+}
+
+//-----------------------------------------------------------------------------
+
+// The bar at the bottom always tells about the tool in use: the help of the
+// other ones is in the tips
+bool MainWindow::event(QEvent *e) {
+  if (e->type() == QEvent::StatusTip && isOneBitTheme()) return true;
+  return QMainWindow::event(e);
 }
 
 //-----------------------------------------------------------------------------
@@ -2210,6 +2215,10 @@ void MainWindow::defineActions() {
       "duplicate_drawing",
       tr("Copia o desenho atual para um desenho novo, em todas as camadas da "
          "pasta."));
+  createMenuXsheetAction(MI_SceneSize, QT_TR_NOOP("Tamanho da cena e papel..."),
+                         "", "",
+                         tr("Muda o tamanho do vídeo, a sobra de papel em "
+                            "volta, a velocidade e a área segura."));
   createMenuCellsAction(
       MI_HoldLonger, QT_TR_NOOP("Segurar mais 1 quadro"), "W", "hold_longer",
       tr("O desenho deste quadro fica na tela por mais um quadro. Os seguintes "
@@ -2479,6 +2488,12 @@ void MainWindow::defineActions() {
                FieldGuideToggleAction ? 1 : 0, MenuViewCommandType);
   createToggle(MI_ViewBBox, QT_TR_NOOP("&Raster Bounding Box"), "",
                ViewBBoxToggleAction ? 1 : 0, MenuViewCommandType);
+  createToggle(MI_PerspectiveGuides, QT_TR_NOOP("Guias de perspectiva"), "", 1,
+               MenuViewCommandType);
+  createToggle(MI_PerspectiveSnap, QT_TR_NOOP("Encaixar na perspectiva"),
+               "Shift+P", 1, MenuViewCommandType);
+  createToggle(MI_CameraPath, QT_TR_NOOP("Trajeto da câmera"), "", 1,
+               MenuViewCommandType);
   createToggle(MI_SafeArea, QT_TR_NOOP("&Safe Area"), "",
                SafeAreaToggleAction ? 1 : 0, MenuViewCommandType);
   createToggle(MI_ViewColorcard, QT_TR_NOOP("&Camera BG Color"), "",
@@ -2918,9 +2933,11 @@ void MainWindow::defineActions() {
 
   // Tools
 
-  createToolAction(T_Edit, "animate", QT_TR_NOOP("Animate Tool"), "K",
+  createToolAction(T_Edit, "animate", QT_TR_NOOP("Animate Tool"), "",
                    tr("Animate Tool: Modifies the position, rotation and size "
                       "of the current column"));
+  createToolAction(T_Move, "animate", QT_TR_NOOP("Mover e girar"), "K",
+                   tr("Move, aumenta e gira a camada ou a pasta inteira"));
   createToolAction(
       T_Selection, "selection", QT_TR_NOOP("Selection Tool"), "M",
       tr("Selection Tool: Select parts of your image to transform it."));
@@ -2947,7 +2964,7 @@ void MainWindow::defineActions() {
       T_RGBPicker, "rgbpicker", QT_TR_NOOP("RGB Picker Tool"), "Shift+I",
       tr("RGB Picker: Picks color on screen and applies to current style"));
   createToolAction(T_ControlPointEditor, "controlpointeditor",
-                   QT_TR_NOOP("Control Point Editor Tool"), "C",
+                   QT_TR_NOOP("Control Point Editor Tool"), "V",
                    tr("Control Point Editor: Modifies vector lines by editing "
                       "its control points"));
   createToolAction(T_Pinch, "pinch", QT_TR_NOOP("Pinch Tool"), "",
@@ -2959,18 +2976,20 @@ void MainWindow::defineActions() {
   createToolAction(
       T_Bender, "bender", QT_TR_NOOP("Bender Tool"), "",
       tr("Bender Tool: Bends vector shapes around the first click"));
+  createToolAction(T_Camera, "camera", QT_TR_NOOP("Câmera"), "C",
+                   tr("Move, gira e aproxima a câmera da cena"));
   createToolAction(T_Iron, "iron", QT_TR_NOOP("Iron Tool"), "",
                    tr("Iron Tool: Smooths out vector lines"));
 
   createToolAction(T_Cutter, "cutter", QT_TR_NOOP("Cutter Tool"), "",
                    tr("Cutter Tool: Splits vector lines"));
-  createToolAction(T_Skeleton, "skeleton", QT_TR_NOOP("Skeleton Tool"), "V",
+  createToolAction(T_Skeleton, "skeleton", QT_TR_NOOP("Skeleton Tool"), "",
                    tr("Skeleton Tool: Allows to build a skeleton and animate "
                       "in a cut-out workflow"));
   createToolAction(
       T_Tracker, "radar", QT_TR_NOOP("Tracker Tool"), "",
       tr("Tracker Tool: Tracks specific regions in a sequence of images"));
-  createToolAction(T_Hook, "hook", QT_TR_NOOP("Hook Tool"), "O",
+  createToolAction(T_Hook, "hook", QT_TR_NOOP("Hook Tool"), "",
                    tr("Hook Tool: Create reference points to aid in movement "
                       "or to link other objects by them"));
   createToolAction(T_Zoom, "zoom", QT_TR_NOOP("Zoom Tool"), "Ctrl+Space",
@@ -2979,11 +2998,15 @@ void MainWindow::defineActions() {
                    tr("Rotate Tool: Rotate the viewer"));
   createToolAction(T_Hand, "hand", QT_TR_NOOP("Hand Tool"), "Space",
                    tr("Hand Tool: Pans the workspace"));
-  createToolAction(T_Plastic, "plastic", QT_TR_NOOP("Plastic Tool"), "X",
+  createToolAction(T_Plastic, "plastic", QT_TR_NOOP("Plastic Tool"), "",
                    tr("Plastic Tool: Builds a mesh that allows to deform and "
                       "animate a level"));
   createToolAction(T_Ruler, "ruler", QT_TR_NOOP("Ruler Tool"), "",
                    tr("Ruler Tool: Measure distances on the canvas"));
+  createToolAction(T_Perspective, "perspective_grid",
+                   QT_TR_NOOP("Perspectiva"), "P",
+                   tr("Guias de um, dois ou três pontos de fuga, que o traço "
+                      "segue sozinho"));
   createToolAction(T_PerspectiveGrid, "perspective_grid",
                    QT_TR_NOOP("Perspective Grid Tool"), "",
                    tr("Perspective Grid Tool: Set up perspective grids"));

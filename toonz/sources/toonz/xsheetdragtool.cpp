@@ -2,6 +2,7 @@
 
 #include "xsheetdragtool.h"
 #include "atritobranding.h"
+#include "animationfolder.h"
 
 // Tnz6 includes
 #include "xsheetviewer.h"
@@ -1114,6 +1115,84 @@ public:
 XsheetGUI::DragTool *XsheetGUI::DragTool::makeDrawingEdgeTool(
     XsheetViewer *viewer) {
   return new DrawingEdgeTool(viewer);
+}
+
+//-----------------------------------------------------------------------------
+
+// Takes the selected drawing to another place among the others: they close the
+// gap it leaves, and open another one where it goes. Without moving, it is the
+// click that chooses the drawing and the frame.
+
+class DrawingMoveTool final : public XsheetGUI::DragTool {
+  QPoint m_pressPos;
+  int m_pressRow, m_col, m_first, m_last, m_target;
+  bool m_dragged;
+
+public:
+  DrawingMoveTool(XsheetViewer *viewer)
+      : DragTool(viewer)
+      , m_pressRow(0)
+      , m_col(-1)
+      , m_first(0)
+      , m_last(0)
+      , m_target(-1)
+      , m_dragged(false) {}
+
+  void onClick(const QMouseEvent *event) override {
+    m_pressPos = event->pos();
+    m_pressRow = getViewer()->xyToPosition(m_pressPos).frame();
+    int c1;
+    getViewer()->getCellSelection()->getSelectedCells(m_first, m_col, m_last,
+                                                      c1);
+    getViewer()->setCurrentColumn(m_col);
+    getViewer()->setCurrentRow(m_pressRow);
+    refreshCellsArea();
+  }
+  void onDrag(const QMouseEvent *event) override {
+    const int x = event->pos().x();
+    if (!m_dragged && std::abs(x - m_pressPos.x()) < 6) return;
+    m_dragged = true;
+    m_target  = AnimationFolder::getDropRow(
+        getViewer()->getXsheet(), m_col, m_first, m_last,
+        x / double(getViewer()->rowToFrameAxis(1)));
+    refreshCellsArea();
+  }
+  void onRelease(const QMouseEvent *) override {
+    if (m_dragged && m_target >= 0) {
+      const int row = AnimationFolder::moveDrawing(m_col, m_first, m_last,
+                                                   m_target);
+      if (row >= 0) {
+        getViewer()->getCellSelection()->selectCells(
+            row, m_col, row + m_last - m_first, m_col);
+        getViewer()->setCurrentRow(row);
+      }
+    }
+    m_dragged = false;
+    refreshCellsArea();
+  }
+
+  void drawCellsArea(QPainter &p) override {
+    if (!m_dragged) return;
+    XsheetViewer *viewer = getViewer();
+    ColumnFan *fan = viewer->getXsheet()->getColumnFan(viewer->orientation());
+    const int y      = viewer->positionToXY(CellPosition(0, m_col)).y();
+    const int height = fan->getSize(m_col);
+    auto x           = [&](int row) { return viewer->rowToFrameAxis(row); };
+    p.fillRect(x(m_first), y + 2, x(m_last + 1) - x(m_first), height - 4,
+               QColor(0, 0, 0, 110));
+    if (m_target < 0) return;
+    const QRect mark(x(m_target) - 2, y, 5, height);
+    p.fillRect(mark.adjusted(-1, 0, 1, 0), Qt::black);
+    p.fillRect(mark, QColor(0xed, 0xff, 0x00));
+    for (int i = 0; i < 4; i++)
+      p.fillRect(mark.center().x() - 5 + i, y + i, 11 - 2 * i, 1,
+                 QColor(0xed, 0xff, 0x00));
+  }
+};
+
+XsheetGUI::DragTool *XsheetGUI::DragTool::makeDrawingMoveTool(
+    XsheetViewer *viewer) {
+  return new DrawingMoveTool(viewer);
 }
 
 //-----------------------------------------------------------------------------

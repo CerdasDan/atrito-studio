@@ -1,7 +1,6 @@
-// Atrito Studio: the look of the timeline. Only names and drawings: each
-// drawing is a numbered box, followed by a dotted strip as long as it is held.
-// A closed animation folder takes one row, as its layers share the same
-// drawings; open, it lists them.
+// Atrito Studio: the look of the timeline. Only names and drawings. A folder is
+// a tall row with the pictures of its drawings, each one as long as it lasts;
+// the layers are thin rows under it.
 // The vertical xsheet keeps the look and the code of Tahoma2D.
 
 #include <algorithm>
@@ -14,6 +13,7 @@
 #include "tapp.h"
 #include "cellselection.h"
 #include "columnselection.h"
+#include "keyframeselection.h"
 #include "menubarcommandids.h"
 #include "xsheetviewer.h"
 #include "xshcellviewer.h"
@@ -23,7 +23,10 @@
 #include "onionskinmaskgui.h"
 
 // TnzQt includes
+#include "toonzqt/gutil.h"
+#include "toonzqt/icongenerator.h"
 #include "toonzqt/menubarcommand.h"
+#include "toonzqt/tselectionhandle.h"
 
 // TnzLib includes
 #include "toonz/columnfan.h"
@@ -45,6 +48,7 @@
 #include "toutputproperties.h"
 
 // Qt includes
+#include <QCache>
 #include <QHBoxLayout>
 #include <QInputDialog>
 #include <QLabel>
@@ -58,15 +62,16 @@
 
 namespace {
 
-const QColor Yellow(0xed, 0xff, 0x00);
-const QColor RowLine(0x4a, 0x4a, 0x4a);
+using Atrito::Yellow;
+const int FolderRow = 40;  // the layers have the height of the cells
 
-// Squares of 2 pixels, black and the given color
+// For the layers that are folded
 QBrush dots(const QColor &color) {
   QImage tile(4, 4, QImage::Format_RGB32);
   for (int y = 0; y < 4; y++)
     for (int x = 0; x < 4; x++)
-      tile.setPixelColor(x, y, (x / 2 + y / 2) % 2 ? color : QColor(Qt::black));
+      tile.setPixelColor(x, y,
+                         (x / 2 + y / 2) % 2 ? color : atritoLook().well);
   return QBrush(tile);
 }
 
@@ -74,20 +79,35 @@ bool isDrawing(const TXshCell &cell) {
   return !cell.isEmpty() && !cell.getFrameId().isStopFrame();
 }
 
-QPainterPath arrow(bool down) {
-  QPainterPath path;
-  if (down) {
-    path.moveTo(0, 2);
-    path.lineTo(12, 2);
-    path.lineTo(6, 10);
-  } else {
-    path.moveTo(2, 0);
-    path.lineTo(2, 12);
-    path.lineTo(10, 6);
+// What the layers of a folder show together in a frame, on white paper
+void drawFolderPicture(QPainter &p, const QRect &rect, TXsheet *xsh, int folder,
+                       int row) {
+  p.fillRect(rect.adjusted(-1, -1, 1, 1), Qt::black);
+  p.fillRect(rect, Qt::white);
+  const std::vector<int> layers = AnimationFolder::getLayers(xsh, folder);
+  p.setCompositionMode(QPainter::CompositionMode_Multiply);
+  for (int i = (int)layers.size() - 1; i >= 0; i--) {
+    TXshColumn *column = xsh->getColumn(layers[i]);
+    if (!column->isCamstandVisible(false)) continue;
+    const TXshCell cell = xsh->getCell(row, layers[i]);
+    if (!isDrawing(cell) || !cell.getSimpleLevel()) continue;
+    const QPixmap icon = IconGenerator::instance()->getIcon(
+        cell.m_level.getPointer(), cell.getFrameId(), false);
+    if (icon.isNull()) continue;
+    static QCache<qint64, QPixmap> cache(600);
+    QPixmap *small = cache.object(icon.cacheKey());
+    if (!small) {
+      small = new QPixmap(icon.scaled(rect.size(), Qt::KeepAspectRatio,
+                                      Qt::SmoothTransformation));
+      small->setDevicePixelRatio(1.0);
+      cache.insert(icon.cacheKey(), small);
+    }
+    p.drawPixmap(rect.center().x() + 1 - small->width() / 2,
+                 rect.center().y() + 1 - small->height() / 2, *small);
   }
-  path.closeSubpath();
-  return path;
+  p.setCompositionMode(QPainter::CompositionMode_SourceOver);
 }
+
 
 QPainterPath icon(const QList<QPolygonF> &shapes) {
   QPainterPath path;
@@ -131,6 +151,11 @@ void XsheetViewer::updateMergedLayers() {
   }
   ColumnFan *fan = xsh->getColumnFan(orientation());
   fan->setMergedColumns(merged, xsh->getColumnCount());
+  std::map<int, int> sizes;
+  for (int c = 0; c < xsh->getColumnCount(); c++)
+    if (xsh->getColumn(c) && xsh->getColumn(c)->getFolderColumn())
+      sizes[c] = FolderRow;
+  fan->setSizes(sizes, xsh->getColumnCount());
 }
 
 //-----------------------------------------------------------------------------
@@ -210,6 +235,33 @@ XsheetGUI::CellArea::DrawingEdge XsheetGUI::CellArea::drawingEdgeAt(
   return edge;
 }
 
+bool XsheetGUI::CellArea::selectWholeDrawing(int row, int col) {
+  TXsheet *xsh       = m_viewer->getXsheet();
+  TXshColumn *column = col < 0 ? 0 : xsh->getColumn(col);
+  if (m_viewer->orientation()->isVerticalTimeline() || !column ||
+      !column->getLevelColumn() || column->isLocked())
+    return false;
+  TCellSelection *selection = m_viewer->getCellSelection();
+  // several drawings chosen before are moved by the tool for several cells
+  int r0, c0, r1, c1;
+  selection->getSelectedCells(r0, c0, r1, c1);
+  if (!selection->isEmpty() && selection->isCellSelected(row, col) &&
+      (c0 != c1 || !(xsh->getCell(r0, c0) == xsh->getCell(r1, c0))))
+    return false;
+  const TXshCell drawing = xsh->getCell(row, col);
+  if (!isDrawing(drawing)) return false;
+  int first = row, last = row;
+  while (first > 0 && xsh->getCell(first - 1, col) == drawing) first--;
+  while (last + 1 < xsh->getFrameCount() &&
+         xsh->getCell(last + 1, col) == drawing)
+    last++;
+  m_viewer->getKeyframeSelection()->selectNone();
+  selection->selectCells(first, col, last, col);
+  selection->makeCurrent();
+  TApp::instance()->getCurrentSelection()->notifySelectionChanged();
+  return true;
+}
+
 // Once the drag starts the timings differ, so who follows is decided before
 
 void XsheetGUI::CellArea::grabEdge(const DrawingEdge &edge) {
@@ -242,7 +294,9 @@ void XsheetGUI::CellArea::drawTimeline(QPainter &p, const QRect &toBeUpdated) {
 
   m_levelExtenderRect      = QRect();
   m_upperLevelExtenderRect = QRect();
-  p.fillRect(toBeUpdated, Qt::black);
+  const AtritoLook &look = atritoLook();
+  const bool lightTheme  = Preferences::instance()->getIconTheme();
+  p.fillRect(toBeUpdated, look.well);
 
   CellRange visible = m_viewer->xyRectToRange(toBeUpdated);
   const int r0      = std::max(0, visible.from().frame());
@@ -251,7 +305,6 @@ void XsheetGUI::CellArea::drawTimeline(QPainter &p, const QRect &toBeUpdated) {
   const int c1 = std::min(visible.to().layer(), xsh->getColumnCount() - 1);
 
   const int frameCount = xsh->getFrameCount();
-  const int rowHeight  = o->cellHeight();
   const bool onScene   = TApp::instance()->getCurrentFrame()->isEditingScene();
   const int currentRow = m_viewer->getCurrentRow();
   const int currentCol = fan->getShownColumn(m_viewer->getCurrentColumn());
@@ -267,13 +320,14 @@ void XsheetGUI::CellArea::drawTimeline(QPainter &p, const QRect &toBeUpdated) {
   for (int col = c0; col <= c1; col++) {
     if (!fan->isVisible(col)) continue;
     const int top = m_viewer->positionToXY(CellPosition(0, col)).y();
+    const int rowHeight = fan->getSize(col);
     if (!fan->isActive(col)) {
       p.fillRect(toBeUpdated.left(), top, toBeUpdated.width(),
-                 o->foldedCellSize(), dots(RowLine));
+                 o->foldedCellSize(), dots(look.line));
       continue;
     }
-    p.fillRect(toBeUpdated.left(), top + rowHeight - 2, toBeUpdated.width(), 2,
-               RowLine);
+    p.fillRect(toBeUpdated.left(), top + rowHeight - 1, toBeUpdated.width(), 1,
+               look.line);
     if (col < 0) continue;
 
     TXshColumn *column = xsh->getColumn(col);
@@ -302,18 +356,6 @@ void XsheetGUI::CellArea::drawTimeline(QPainter &p, const QRect &toBeUpdated) {
         source >= 0 ? xsh->getColumn(source)->getCellColumn() : 0;
     if (!cells) continue;
 
-    // backgrounds and the like: one picture, no number
-    bool single = !folder;
-    int a, b;
-    if (single && xsh->getCellRange(col, a, b)) {
-      const TXshCell first = xsh->getCell(a, col, false);
-      for (int r = a + 1; r <= b && single; r++) {
-        const TXshCell cell = xsh->getCell(r, col, false);
-        single = cell == first || cell.isEmpty() ||
-                 cell.getFrameId().isStopFrame();
-      }
-    }
-
     int row = r0;
     while (row > 0 && isDrawing(xsh->getCell(row, source)) &&
            xsh->getCell(row - 1, source) == xsh->getCell(row, source))
@@ -331,44 +373,50 @@ void XsheetGUI::CellArea::drawTimeline(QPainter &p, const QRect &toBeUpdated) {
                 x1 = m_viewer->rowToFrameAxis(end);
       const bool current = onScene && col == currentCol && row <= currentRow &&
                            currentRow < end;
-      const QColor color = current ? Yellow : QColor(Qt::white);
-      const QRect strip(x0 + 2, top + 4, x1 - x0 - 4, rowHeight - 10);
-      p.setBrushOrigin(strip.topLeft());
-      p.fillRect(strip, dots(color));
-
-      const QString number =
-          single ? QString()
-                 : QString::fromStdString(
-                       cell.getFrameId().expand(TFrameId::NO_PAD));
-      int boxWidth = std::min(
-          std::max(m_viewer->rowToFrameAxis(row + 1) - x0 - 2,
-                   metrics.horizontalAdvance(number) + 4),
-          strip.width());
-      boxWidth = std::min(
-          boxWidth, std::max(22, metrics.horizontalAdvance(number) + 4));
-      const QRect box(strip.topLeft(), QSize(boxWidth, strip.height()));
-      p.fillRect(box, color);
       // a drawing that no longer exists
       TXshSimpleLevel *sl = cell.getSimpleLevel();
-      p.setPen(sl && !sl->isFid(cell.getFrameId()) ? Qt::red : Qt::black);
-      p.setFont(font);
-      if (metrics.horizontalAdvance(number) <= boxWidth)
-        p.drawText(box.adjusted(-1, 0, 1, 0),
-                   Qt::AlignCenter | Qt::TextSingleLine, number);
+      const bool missing  = sl && !sl->isFid(cell.getFrameId());
+
+      if (folder) {
+        const QRect box(x0, top + 2, x1 - x0, rowHeight - 5);
+        const QColor face = current      ? QColor(Qt::white)
+                            : lightTheme ? look.body
+                                         : QColor(0xc9, 0xc9, 0xc9);
+        p.fillRect(box, Qt::black);
+        p.fillRect(box.adjusted(1, 1, -1, -1), QColor(0x8a, 0x8a, 0x8a));
+        p.fillRect(box.adjusted(1, 1, -3, -3), Qt::white);
+        p.fillRect(box.adjusted(3, 3, -3, -3), face);
+        const QString number =
+            QString::fromStdString(cell.getFrameId().expand(TFrameId::NO_PAD));
+        p.setPen(missing ? Qt::red : Qt::black);
+        p.setFont(font);
+        const bool picture = box.width() >= 68;
+        const QRect text(box.x() + 1, box.y(),
+                         picture ? 22 : box.width() - 2, box.height());
+        if (metrics.horizontalAdvance(number) <= box.width() - 2)
+          p.drawText(text, Qt::AlignCenter | Qt::TextSingleLine, number);
+        if (picture)
+          drawFolderPicture(p, QRect(box.x() + 26, box.y() + 5, 38, 25), xsh,
+                            col, row);
+      } else {
+        const QRect strip(x0, top + 4, x1 - x0, rowHeight - 9);
+        p.fillRect(strip, Qt::black);
+        p.fillRect(strip.adjusted(1, 1, -1, -1),
+                   missing                 ? QColor(0xc8, 0x3c, 0x3c)
+                   : current && lightTheme ? look.ink
+                   : current               ? QColor(0xf1, 0xef, 0xe8)
+                   : lightTheme            ? look.shade
+                                           : QColor(0x7d, 0x7d, 0x7d));
+      }
 
       // the handle that changes how long the drawing lasts
       const bool hot = m_edge.isValid() && m_edge.m_r1 == end - 1 &&
                        fan->getShownColumn(m_edge.m_col) == col;
-      if (!getDragTool() && (hot || strip.width() >= boxWidth + 16)) {
-        const QRect handle(strip.right() - 8, strip.top(), 9, strip.height());
-        p.fillRect(handle, hot ? Yellow : color);
-        if (hot) {
-          p.setPen(QPen(Qt::black, 1));
-          p.drawRect(handle.adjusted(0, 0, -1, -1));
-        }
-        for (int i = 0; i < 2; i++)
-          p.fillRect(handle.x() + 3 + 2 * i, handle.center().y() - 4, 1, 9,
-                     Qt::black);
+      if (!getDragTool() && hot) {
+        const QRect handle(x1 - 6, top + 1, 11, rowHeight - 3);
+        Atrito::drawRaised(p, handle, Qt::white);
+        p.fillRect(handle.center().x(), handle.center().y() - 4, 1, 9,
+                   Qt::black);
       }
 
       row = end;
@@ -392,14 +440,16 @@ void XsheetGUI::CellArea::drawTimeline(QPainter &p, const QRect &toBeUpdated) {
     const int y0 = m_viewer->positionToXY(CellPosition(0, sc1)).y();
     const int y1 =
         m_viewer->positionToXY(CellPosition(0, std::max(0, sc0))).y() +
-        rowHeight - 2;
+        fan->getSize(std::max(0, sc0)) - 1;
     const int x0 = m_viewer->rowToFrameAxis(s0),
               x1 = m_viewer->rowToFrameAxis(s1 + 1);
     const QRect area(x0, std::min(y0, y1), x1 - x0, std::abs(y1 - y0));
     if (s1 > s0 || fan->getShownColumn(sc0) != fan->getShownColumn(sc1)) {
       p.setPen(Qt::NoPen);
       p.fillRect(area, QColor(0xed, 0xff, 0x00, 70));
-      Atrito::drawFrame(p, area.adjusted(2, 2, -2, -2), Yellow);
+      Atrito::drawFrame(p, area.adjusted(3, 3, -3, -3), Yellow);
+      p.setPen(Qt::black);
+      p.drawRect(area.adjusted(0, 0, -1, -1));
     }
     // one drawing has its own handle; this one repeats several of them
     bool several = fan->getShownColumn(sc0) != fan->getShownColumn(sc1);
@@ -421,9 +471,9 @@ void XsheetGUI::CellArea::drawTimeline(QPainter &p, const QRect &toBeUpdated) {
     const int x0     = m_viewer->rowToFrameAxis(currentRow),
               x1     = m_viewer->rowToFrameAxis(currentRow + 1);
     const int bottom = height();
-    p.fillRect(x0, 0, 2, bottom, Yellow);
-    p.fillRect(x1 - 2, 0, 2, bottom, Yellow);
-    p.fillRect(x0, bottom - 2, x1 - x0, 2, Yellow);
+    const int middle = (x0 + x1) / 2;
+    p.fillRect(middle - 2, 0, 4, bottom, Qt::black);
+    p.fillRect(middle - 1, 0, 2, bottom, Yellow);
   }
 
   if (getDragTool()) getDragTool()->drawCellsArea(p);
@@ -443,8 +493,9 @@ void XsheetGUI::RowArea::drawTimelineRuler(QPainter &p,
   const int currentRow = onScene ? m_viewer->getCurrentRow() : -1;
   const int bottom     = height();
 
-  p.fillRect(toBeUpdated, Qt::black);
-  p.fillRect(toBeUpdated.left(), bottom - 2, toBeUpdated.width(), 2, Qt::white);
+  const AtritoLook &look = atritoLook();
+  p.fillRect(toBeUpdated, look.body);
+  p.fillRect(toBeUpdated.left(), bottom - 1, toBeUpdated.width(), 1, Qt::black);
 
   int distance, offset, secDistance;
   TApp::instance()->getCurrentScene()->getScene()->getProperties()->getMarkers(
@@ -459,13 +510,17 @@ void XsheetGUI::RowArea::drawTimelineRuler(QPainter &p,
   while (step * frameWidth < metrics.horizontalAdvance("0000")) step += distance;
   if (frameWidth >= 40) step = 1;
 
-  p.setPen(Qt::white);
+  p.setPen(look.ink);
   for (int row = r0; row <= r1; row++) {
     const int frame = row + 1;
+    const int tick  = frame % distance == 0 ? 6 : 3;
+    if (frameWidth >= 6 || tick == 6)
+      p.fillRect(m_viewer->rowToFrameAxis(frame), bottom - 1 - tick, 1, tick,
+                 look.ink);
     if (row != 0 && frame % step != 0) continue;
     // the current frame has its own number
     if (onScene && std::abs(row - currentRow) * frameWidth < 22) continue;
-    const QRect cell(m_viewer->rowToFrameAxis(row), 0, frameWidth, bottom - 4);
+    const QRect cell(m_viewer->rowToFrameAxis(row), 0, frameWidth, bottom - 5);
     p.drawText(cell.adjusted(-20, 0, 20, 0),
                Qt::AlignCenter | Qt::TextSingleLine, QString::number(frame));
   }
@@ -475,12 +530,14 @@ void XsheetGUI::RowArea::drawTimelineRuler(QPainter &p,
               x1 = m_viewer->rowToFrameAxis(currentRow + 1);
     const QString number = QString::number(currentRow + 1);
     const int width      = std::max(x1 - x0, metrics.horizontalAdvance(number) + 4);
-    p.fillRect(x0, 0, 2, bottom, Yellow);
-    p.fillRect(x1 - 2, 0, 2, bottom, Yellow);
-    const QRect box(x0, 0, width, 26);
-    p.fillRect(box, Yellow);
+    const QRect box((x0 + x1 - width) / 2, 0, width, bottom);
+    p.fillRect(box, Qt::black);
+    p.fillRect(box.adjusted(1, 0, -1, -1), Yellow);
+    QFont boldFont = p.font();
+    boldFont.setBold(true);
+    p.setFont(boldFont);
     p.setPen(Qt::black);
-    p.drawText(box.adjusted(-2, 0, 2, -2), Qt::AlignCenter | Qt::TextSingleLine,
+    p.drawText(box.adjusted(-4, 0, 4, -1), Qt::AlignCenter | Qt::TextSingleLine,
                number);
   }
 
@@ -498,7 +555,7 @@ void XsheetGUI::RowArea::drawTimelineRuler(QPainter &p,
     auto draw       = [&](int row, const QColor &color) {
       if (row < 0 || row == currentRow) return;
       const QRect rect(m_viewer->rowToFrameAxis(row) + (frameWidth - 6) / 2,
-                       dot.top(), 6, 6);
+                       dot.top(), dot.width(), dot.height());
       p.fillRect(rect, color);
     };
     if (mask.isEnabled()) {
@@ -529,77 +586,71 @@ void XsheetGUI::ColumnArea::drawTimelineNames(QPainter &p,
   const int c0         = visible.from().layer();
   const int c1 = std::min(visible.to().layer(), xsh->getColumnCount() - 1);
   const int currentCol = fan->getShownColumn(m_viewer->getCurrentColumn());
-  const int rowHeight  = o->cellHeight();
-  const int right      = width() - 2;
+  const int right      = width() - 1;
+  const AtritoLook &look = atritoLook();
 
-  p.fillRect(toBeUpdated, Qt::black);
-  const QFont font = Atrito::textFont(14);
-  QFont boldFont   = font;
+  p.fillRect(toBeUpdated, look.body);
+  const QFont font = Atrito::textFont(13);
+  QFont boldFont   = Atrito::textFont(15);
   boldFont.setBold(true);
 
   for (int col = c0; col <= c1; col++) {
     if (!fan->isVisible(col)) continue;
     const int top = m_viewer->positionToXY(CellPosition(0, col)).y();
     if (!fan->isActive(col)) {
-      p.fillRect(0, top, right, o->foldedCellSize(), dots(RowLine));
+      p.fillRect(0, top, right, o->foldedCellSize(), dots(look.line));
       continue;
     }
     TXshColumn *column  = col >= 0 ? xsh->getColumn(col) : 0;
     const bool selected =
         col == currentCol || m_viewer->getColumnSelection()->isColumnSelected(col);
-    const QColor bg = selected ? Qt::white : Qt::black;
-    QColor fg       = selected ? Qt::black : Qt::white;
-    if (column && !column->isCamstandVisible()) fg = QColor(0x8a, 0x8a, 0x8a);
+    const int rowHeight = fan->getSize(col);
+    QColor fg           = selected ? QColor(Qt::white) : look.ink;
+    if (column && !column->isCamstandVisible()) fg = look.off;
 
-    p.fillRect(0, top, right, rowHeight - 2, bg);
-    p.fillRect(0, top + rowHeight - 2, right, 2, Qt::white);
+    const QRect line(0, top, right, rowHeight - 1);
+    if (selected) {
+      p.fillRect(line, Qt::black);
+      p.fillRect(line.adjusted(1, 1, -1, -1), look.active);
+    } else if (column && column->getFolderColumn()) {
+      p.fillRect(line, look.shade);
+      p.fillRect(line.adjusted(0, 0, -1, -1), look.light);
+      p.fillRect(line.adjusted(1, 1, -1, -1), look.body);
+    }
 
     QString name = QString::fromStdString(
         xsh->getStageObject(m_viewer->getObjectId(col))->getName());
     const int depth = column ? column->folderDepth() : 0;
-    int x           = 12 + 12 * depth;
-    const int middle = top + (rowHeight - 2) / 2;
-    p.setRenderHint(QPainter::Antialiasing);
-    p.setBrush(Qt::NoBrush);
+    int x           = 10 + 18 * depth;
+    const int middle = top + (rowHeight - 1) / 2;
     p.setFont(font);
+    if (selected)
+      Atrito::drawLamp(
+          p, column && column->getFolderColumn()
+                 ? QPoint(6, top + 7)
+                 : QPoint(depth > 0 ? x - 11 : 6, middle));
     if (column && column->getFolderColumn()) {
-      const QPainterPath path =
-          arrow(column->getFolderColumn()->isExpanded());
-      p.fillPath(path.translated(x - 4, middle - 6), fg);
-      x += 14;
-      p.setPen(QPen(fg, 2));
-      QPainterPath folder(QPointF(1, 16));
-      folder.lineTo(1, 2);
-      folder.lineTo(8, 2);
-      folder.lineTo(10, 5);
-      folder.lineTo(21, 5);
-      folder.lineTo(21, 16);
-      folder.closeSubpath();
-      p.drawPath(folder.translated(x, middle - 9));
-      if (column->isAnimationFolder())
-        p.fillPath(arrow(false).translated(x + 6.5, middle - 4.2), fg);
-      x += 30;
+      Atrito::drawArrow(p, QPoint(x + 5, middle),
+                        column->getFolderColumn()->isExpanded(), fg);
+      x += 18;
       p.setFont(boldFont);
     } else if (column && column->getSoundColumn()) {
       const QPainterPath speaker = icon(
           {Shape({Pt(0, 4), Pt(4, 4), Pt(9, 0), Pt(9, 13), Pt(4, 9), Pt(0, 9)})});
+      p.setRenderHint(QPainter::Antialiasing);
       p.fillPath(speaker.translated(x, middle - 6.5), fg);
       x += 18;
     } else if (depth > 0) {
-      p.setPen(QPen(fg, 2));
-      p.drawPolyline(Shape({Pt(x - 2, middle - 9), Pt(x - 2, middle + 2),
-                            Pt(x + 7, middle + 2)}));
-      x += 14;
       if (AnimationFolder::isLoose(xsh, col)) name += QObject::tr(", solta");
     }
     p.setRenderHint(QPainter::Antialiasing, false);
     p.setPen(fg);
-    const QRect area(x, top, right - x - 6, rowHeight - 2);
+    const QRect area(x, top, right - x - 6, rowHeight - 1);
     p.drawText(area, Qt::AlignLeft | Qt::AlignVCenter | Qt::TextSingleLine,
                QFontMetrics(p.font())
                    .elidedText(name, Qt::ElideRight, area.width()));
   }
-  p.fillRect(right, toBeUpdated.top(), 2, toBeUpdated.height(), Qt::white);
+  p.fillRect(right, toBeUpdated.top(), 1, toBeUpdated.height(), Qt::black);
 
   if (getDragTool()) getDragTool()->drawColumnsArea(p);
 }
@@ -612,8 +663,8 @@ TimelineBar::TimelineBar(QWidget *parent) : QWidget(parent) {
   setObjectName("TimelineBar");
   setFixedHeight(Height);
   QHBoxLayout *layout = new QHBoxLayout(this);
-  layout->setContentsMargins(12, 0, 12, 0);
-  layout->setSpacing(8);
+  layout->setContentsMargins(8, 0, 8, 0);
+  layout->setSpacing(6);
 
   const QPainterPath back =
       icon({Shape({Pt(12, 2), Pt(12, 14), Pt(3, 8)})});
@@ -635,8 +686,7 @@ TimelineBar::TimelineBar(QWidget *parent) : QWidget(parent) {
   add(MI_PrevFrame, back);
   m_play = new AtritoButton(QString(), this);
   m_play->setIconPath(icon({Shape({Pt(3, 1), Pt(14, 8), Pt(3, 15)})}));
-  m_play->setFilled(true);
-  m_play->setFixedSize(48, 32);
+  m_play->setFixedSize(46, 30);
   layout->addWidget(m_play);
   add(MI_NextFrame, forward);
   add(MI_LastFrame, last);
@@ -646,7 +696,8 @@ TimelineBar::TimelineBar(QWidget *parent) : QWidget(parent) {
   m_frameLabel = new QLabel(this);
   m_frameLabel->setObjectName("TimelineFrame");
   m_frameLabel->setFont(boldFont);
-  layout->addSpacing(8);
+  m_frameLabel->setFixedHeight(26);
+  layout->addSpacing(4);
   layout->addWidget(m_frameLabel);
   layout->addSpacing(10);
   m_rateButton = new QToolButton(this);
@@ -707,8 +758,9 @@ void TimelineBar::refresh() {
   if (!xsh || !app->getCurrentScene()->getScene()) return;
   const int frame = app->getCurrentFrame()->getFrame() + 1;
   m_frameLabel->setText(tr("Quadro %1 de %2")
-                            .arg(frame)
-                            .arg(std::max(frame, xsh->getFrameCount())));
+                            .arg(frame, 3, 10, QChar('0'))
+                            .arg(std::max(frame, xsh->getFrameCount()), 3, 10,
+                                 QChar('0')));
   const double rate = app->getCurrentScene()
                           ->getScene()
                           ->getProperties()

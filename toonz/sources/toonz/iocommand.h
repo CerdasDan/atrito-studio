@@ -173,7 +173,8 @@ public:
 
 //------------------------------------------------------------------------
 
-void newScene();
+//! Returns false when the user keeps the scene that was open
+bool newScene();
 
 bool loadScene(ToonzScene &scene, const TFilePath &scenePath, bool import);
 bool loadScene(const TFilePath &scenePath, bool updateRecentFile = true,

@@ -430,7 +430,7 @@ void SceneViewerContextMenu::onSetCurrent() {
     app->getCurrentObject()->setObjectId(id);
   } else {
     app->getCurrentObject()->setObjectId(id);
-    app->getCurrentTool()->setTool(T_Edit);
+    app->getCurrentTool()->setTool(T_Move);
   }
 }
 

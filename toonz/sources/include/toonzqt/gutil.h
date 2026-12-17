@@ -176,6 +176,19 @@ void DVAPI addPixmapToAllModesAndStates(QIcon &icon, const QPixmap &pixmap);
 // Atrito Studio: true when the theme in use is one of the 1 bit "Atrito" themes
 bool DVAPI isOneBitTheme();
 
+// Atrito Studio: the colors of the interface, after the painting programs of
+// the 90s. One set for the gray theme, one for the graphite theme
+struct AtritoLook {
+  QColor body, ink, light, shade, well, note, outline, active, title, titleLight,
+      titleShade, desk1, desk2, stage, off, line;
+};
+DVAPI const AtritoLook &atritoLook();
+//! The gray that surrounds the panels, aligned to the window
+void DVAPI drawAtritoDesk(QPainter &p, const QWidget *widget,
+                          const QRect &rect);
+//! A panel, and the shadow under it
+void DVAPI drawAtritoWindow(QPainter &p, const QRect &rect);
+
 // Atrito Studio: draw again, with the colors of the theme in use, the icons of
 // every button and command. Call it after changing the theme
 void DVAPI refreshThemeIcons();

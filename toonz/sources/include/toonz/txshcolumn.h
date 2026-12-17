@@ -95,7 +95,8 @@ protected:
     // writes back untouched: scenes stay readable by both programs.
     eLooseInFolder   = 0x10000,
     eAnimationFolder = 0x20000,
-    eOutOfVideo      = 0x40000
+    eOutOfVideo      = 0x40000,
+    eBlendMode       = 0x380000  // three bits
   };
 
   TRaster32P m_icon;
@@ -314,6 +315,11 @@ Set column color tag to \b colorTag.
   //! visibility buttons work as usual; isPreviewVisible(false) is their state
   bool isOutOfVideo() const;
   void setOutOfVideo(bool on);
+  //! How the layer mixes with what is under it, in the viewer and in the
+  //! video. The values are written in the scenes: do not renumber
+  enum BlendMode { NormalBlend = 0, MultiplyBlend, ScreenBlend, AddBlend };
+  BlendMode getBlendMode() const;
+  void setBlendMode(BlendMode mode);
   //! The animation folder directly containing this column, if any
   TXshColumn *getAnimationFolder() const;
   bool followsAnimationFolder() const {

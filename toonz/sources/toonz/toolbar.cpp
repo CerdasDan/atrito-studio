@@ -47,7 +47,7 @@ TEnv::IntVar ShowAllToolsToggle("ShowAllToolsToggle", 1);
 namespace {
 
 struct ToolInfo {
-  const char *m_id, *m_name, *m_text;
+  const char *m_id, *m_icon, *m_name, *m_text;
 };
 struct ToolGroup {
   const char *m_name;
@@ -57,56 +57,49 @@ struct ToolGroup {
 const std::vector<ToolGroup> &toolGroups() {
   static const std::vector<ToolGroup> groups = {
       {QT_TRANSLATE_NOOP("Toolbar", "Desenhar"),
-       {{T_Brush, "Pincel", "Desenha à mão livre, com a pressão da caneta."},
-        {T_Geometric, "Formas", "Retângulo, círculo, reta, curva e polígono."},
-        {T_Type, "Texto", "Escreve com as fontes do computador."},
-        {T_Eraser, "Borracha", "Apaga linhas e áreas."},
-        {T_Selection, "Seleção",
+       {{T_Brush, "brush", "Pincel", "Desenha à mão livre, com a pressão da caneta."},
+        {T_Geometric, "geometric", "Formas", "Retângulo, círculo, reta, curva e polígono."},
+        {T_Type, "type", "Texto", "Escreve com as fontes do computador."},
+        {T_Eraser, "eraser", "Borracha", "Apaga linhas e áreas."},
+        {T_Selection, "selection", "Seleção",
          "Escolhe uma parte do desenho para mover, girar ou aumentar."}}},
       {QT_TRANSLATE_NOOP("Toolbar", "Pintar"),
-       {{T_Fill, "Balde", "Preenche uma área fechada com a cor atual."},
-        {T_PaintBrush, "Pincel de pintura",
+       {{T_Fill, "fill", "Balde", "Preenche uma área fechada com a cor atual."},
+        {T_PaintBrush, "paintbrush", "Pincel de pintura",
          "Pinta sem cobrir a linha. Só em camadas de pixel."},
-        {T_Tape, "Fita",
+        {T_Tape, "tape", "Fita",
          "Fecha os buracos da linha, para o balde não vazar."},
-        {T_StylePicker, "Pegar cor do desenho",
+        {T_StylePicker, "stylepicker", "Pegar cor do desenho",
          "Clique num traço ou numa área para usar a cor dela."},
-        {T_RGBPicker, "Conta-gotas",
+        {T_RGBPicker, "rgbpicker", "Conta-gotas",
          "Pega qualquer cor da tela e põe na cor atual."}}},
-      {QT_TRANSLATE_NOOP("Toolbar", "Corrigir linha"),
-       {{T_ControlPointEditor, "Pontos",
+      {QT_TRANSLATE_NOOP("Toolbar", "Linha em vetor"),
+       {{T_ControlPointEditor, "controlpointeditor", "Pontos",
          "Ajusta a linha pelos pontos dela. Só em vetor."},
-        {T_Pump, "Engrossar",
+        {T_Pump, "pump", "Engrossar",
          "Engrossa ou afina um trecho da linha. Só em vetor."},
-        {T_Pinch, "Puxar", "Puxa um trecho da linha. Só em vetor."},
-        {T_Magnet, "Ímã",
+        {T_Pinch, "pinch", "Puxar", "Puxa um trecho da linha. Só em vetor."},
+        {T_Magnet, "magnet", "Ímã",
          "Empurra e puxa várias linhas de uma vez. Só em vetor."},
-        {T_Bender, "Dobrar", "Curva as linhas em volta de um ponto. Só em "
+        {T_Bender, "bender", "Dobrar", "Curva as linhas em volta de um ponto. Só em "
                              "vetor."},
-        {T_Iron, "Alisar", "Tira os tremidos da linha. Só em vetor."},
-        {T_Cutter, "Cortar", "Corta a linha em duas. Só em vetor."}}},
-      {QT_TRANSLATE_NOOP("Toolbar", "Animar"),
-       {{T_Edit, "Mover camada",
-         "Move, gira e aumenta a camada inteira. Cada mudança vira um "
-         "quadro-chave."},
-        {T_Skeleton, "Esqueleto",
-         "Liga as partes de um personagem, como osso e articulação."},
-        {T_Plastic, "Malha",
-         "Dobra um desenho pronto como se fosse de borracha. Boa para cabelo "
-         "e roupa."},
-        {T_Hook, "Gancho",
-         "Marca o ponto em que uma camada se prende a outra."},
-        {T_Tracker, "Rastrear",
-         "Segue um ponto da imagem ao longo dos quadros."}}},
+        {T_Iron, "iron", "Alisar", "Tira os tremidos da linha. Só em vetor."},
+        {T_Cutter, "cutter", "Cortar", "Corta a linha em duas. Só em vetor."}}},
+      {QT_TRANSLATE_NOOP("Toolbar", "Mover"),
+       {{T_Move, "animate", "Mover camada",
+         "Move, gira e aumenta a camada ou a pasta inteira. Cada mudança vira "
+         "um quadro-chave."},
+        {T_Camera, "camera", "Câmera",
+         "Move, gira e aproxima a câmera. Só muda o que aparece no vídeo."}}},
       {QT_TRANSLATE_NOOP("Toolbar", "Guias"),
-       {{T_PerspectiveGrid, "Perspectiva",
-         "Monta uma grade de perspectiva para desenhar por cima."},
-        {T_Symmetry, "Simetria", "Repete o traço do outro lado do eixo."},
-        {T_Ruler, "Régua", "Mede distâncias e ângulos no desenho."}}},
+       {{T_Perspective, "perspective_grid", "Perspectiva",
+         "Guias de 1, 2 ou 3 pontos de fuga. O traço segue as guias sozinho."},
+        {T_Symmetry, "symmetry", "Simetria", "Repete o traço do outro lado do eixo."},
+        {T_Ruler, "ruler", "Régua", "Mede distâncias e ângulos no desenho."}}},
       {QT_TRANSLATE_NOOP("Toolbar", "Ver"),
-       {{T_Zoom, "Zoom", "Aproxima e afasta a tela."},
-        {T_Rotate, "Girar a tela", "Gira a tela, sem mexer no desenho."},
-        {T_Hand, "Mão", "Arrasta a tela."}}}};
+       {{T_Zoom, "zoom", "Zoom", "Aproxima e afasta a tela."},
+        {T_Rotate, "rotate", "Girar a tela", "Gira a tela, sem mexer no desenho."},
+        {T_Hand, "hand", "Mão", "Arrasta a tela."}}}};
   return groups;
 }
 
@@ -122,19 +115,18 @@ public:
 protected:
   void paintEvent(QPaintEvent *) override {
     QPainter p(this);
-    const bool on   = isChecked() || isDown();
-    const QRect box = rect().adjusted(2, 2, -2, -2);
-    const QColor ink =
-        isEnabled() ? Atrito::inkColor() : QColor(0x75, 0x75, 0x75);
-    p.fillRect(box, on             ? ink
-                    : underMouse() ? Atrito::hoverColor()
-                                   : Atrito::paperColor());
-    Atrito::drawFrame(p, box, ink);
-    QRect area(QPoint(), iconSize());
-    area.moveCenter(box.center());
-    icon().paint(&p, area, Qt::AlignCenter,
-                 isEnabled() ? QIcon::Normal : QIcon::Disabled,
-                 on ? QIcon::On : QIcon::Off);
+    const bool on = isChecked() || isDown();
+    if (on)
+      Atrito::drawPressed(p, rect());
+    else
+      Atrito::drawRaised(p, rect(),
+                         underMouse() && isEnabled() ? Atrito::hoverColor()
+                                                     : atritoLook().body);
+    const QColor color = !isEnabled() ? atritoLook().off
+                         : on         ? Atrito::Yellow
+                                      : atritoLook().ink;
+    p.drawPixmap((width() - 40) / 2, (height() - 40) / 2,
+                 Atrito::pixelIcon(m_info.m_icon, color, 2));
   }
   bool event(QEvent *e) override {
     if (e->type() != QEvent::ToolTip) return QToolButton::event(e);
@@ -176,7 +168,7 @@ Toolbar::Toolbar(QWidget *parent, bool isViewerToolbar)
   if (m_isViewerToolbar) m_isVertical = false;
 
   m_panel      = dynamic_cast<TPanel *>(parent);
-  if (m_panel) m_panel->resize(hasGroups() ? 140 : 44, 780);
+  if (m_panel) m_panel->resize(hasGroups() ? 148 : 44, 780);
 
   setMovable(false);
   setIconSize(QSize(20, 20));
@@ -358,8 +350,10 @@ bool Toolbar::hasGroups() const {
 
 void Toolbar::fillGrid(const QList<QAction *> &tools) {
   // The toolbar is updated at every frame change: rebuild only when needed
-  if (m_grid && tools == m_gridTools) return;
-  m_gridTools = tools;
+  const bool isVector = m_toolbarLevel == PLI_XSHLEVEL;
+  if (m_grid && tools == m_gridTools && isVector == m_gridIsVector) return;
+  m_gridTools    = tools;
+  m_gridIsVector = isVector;
 
   // On a small screen the tools scroll
   QScrollArea *area = static_cast<QScrollArea *>(m_grid);
@@ -378,13 +372,17 @@ void Toolbar::fillGrid(const QList<QAction *> &tools) {
   QWidget *content = new QWidget;
   content->setObjectName("toolGrid");
   QGridLayout *layout = new QGridLayout(content);
-  layout->setContentsMargins(6, 6, 6, 6);
-  layout->setHorizontalSpacing(6);
-  layout->setVerticalSpacing(6);
+  layout->setContentsMargins(8, 7, 4, 6);
+  layout->setHorizontalSpacing(0);
+  layout->setVerticalSpacing(0);
   layout->setAlignment(Qt::AlignLeft | Qt::AlignTop);
 
   int row = 0;
+  const bool vector = m_toolbarLevel == PLI_XSHLEVEL;
   for (const ToolGroup &group : toolGroups()) {
+    // only where there are vectors to correct
+    if (!vector && group.m_tools[0].m_id == std::string(T_ControlPointEditor))
+      continue;
     int count = 0;
     for (const ToolInfo &info : group.m_tools) {
       QAction *action = CommandManager::instance()->getAction(info.m_id);
@@ -392,9 +390,10 @@ void Toolbar::fillGrid(const QList<QAction *> &tools) {
       if (count == 0) {
         QLabel *label = new QLabel(tr(group.m_name), content);
         label->setObjectName("toolGroupLabel");
-        QFont font = Atrito::textFont(14);
-        font.setBold(true);
-        label->setFont(font);
+        label->setFont(Atrito::textFont(13));
+        label->setFixedHeight(row > 0 ? 28 : 21);
+        label->setAlignment(Qt::AlignLeft | Qt::AlignBottom);
+        label->setContentsMargins(1, 0, 0, 4);
         layout->addWidget(label, row++, 0, 1, 3);
       }
       ToolGridButton *button = new ToolGridButton(content, info);
@@ -402,7 +401,7 @@ void Toolbar::fillGrid(const QList<QAction *> &tools) {
       button->setDefaultAction(action);
       button->setToolButtonStyle(Qt::ToolButtonIconOnly);
       button->setIconSize(QSize(20, 20));
-      button->setFixedSize(36, 36);
+      button->setFixedSize(44, 44);
       button->setFocusPolicy(Qt::NoFocus);
       layout->addWidget(button, row + count / 3, count % 3);
       count++;
@@ -499,8 +498,9 @@ void Toolbar::updateOrientation(bool isVertical) {
 
   m_isVertical = isVertical;
 
-  const int barWidth   = hasGroups() ? 136 : 34;
-  const int panelWidth = barWidth + 10;
+  const int barWidth   = hasGroups() ? 144 : 34;
+  // the panel loses 10 when it is docked, and gains the relief
+  const int panelWidth = barWidth + (hasGroups() ? 14 : 10);
 
   if (!m_isViewerToolbar) {
     // Current dimensions

@@ -130,6 +130,8 @@ class CellArea final : public QWidget {
   DrawingEdge drawingEdgeAt(const QPoint &pos) const;
   void setHighlightedEdge(const DrawingEdge &edge);
   std::vector<int> m_edgeFollowers;  // rows that change together
+  //! False when there is no drawing there, or it cannot be moved
+  bool selectWholeDrawing(int row, int col);
   void grabEdge(const DrawingEdge &edge);
   void drawCells(QPainter &p, const QRect toBeUpdated);
   void drawNonEmptyBackground(QPainter &p) const;

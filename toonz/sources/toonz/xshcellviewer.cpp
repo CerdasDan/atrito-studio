@@ -3520,7 +3520,8 @@ void CellArea::drawKeyframe(QPainter &p, const QRect toBeUpdated) {
   int col;
   for (col = c0; col <= c1; col++) {
     if (!columnFan->isVisible(col) || !columnFan->isActive(col)) continue;
-    int layerAxis = m_viewer->columnToLayerAxis(col);
+    const QPoint extra(0, m_viewer->getRowExtra(col));
+    int layerAxis = m_viewer->columnToLayerAxis(col) + extra.y();
 
     TStageObject *pegbar = xsh->getStageObject(m_viewer->getObjectId(col));
     if (!pegbar) return;
@@ -3571,7 +3572,7 @@ void CellArea::drawKeyframe(QPainter &p, const QRect toBeUpdated) {
 
           if (o->isVerticalTimeline()) easeRect.adjust(-2, 0, -2, 0);
           QPoint topLeft =
-              m_viewer->positionToXY(CellPosition(handleRow0, col));
+              m_viewer->positionToXY(CellPosition(handleRow0, col)) + extra;
           PredefinedPath easePath =
               (m_keyHighlight == QPoint(handleRow0, col))
                   ? PredefinedPath::BEGIN_EASE_TRIANGLE_LARGE
@@ -3581,7 +3582,7 @@ void CellArea::drawKeyframe(QPainter &p, const QRect toBeUpdated) {
                                        easeRect.translated(topLeft).center(),
                                        keyFrameColor, outline);
 
-          topLeft  = m_viewer->positionToXY(CellPosition(handleRow1, col));
+          topLeft  = m_viewer->positionToXY(CellPosition(handleRow1, col)) + extra;
           easePath = (m_keyHighlight == QPoint(handleRow1, col))
                          ? PredefinedPath::END_EASE_TRIANGLE_LARGE
                          : PredefinedPath::END_EASE_TRIANGLE;
@@ -3603,7 +3604,7 @@ void CellArea::drawKeyframe(QPainter &p, const QRect toBeUpdated) {
     for (row = row0; row <= row1; row++) {
       p.setPen(m_viewer->getTextColor());
       if (pegbar->isKeyframe(row)) {
-        QPoint xy     = m_viewer->positionToXY(CellPosition(row, col));
+        QPoint xy     = m_viewer->positionToXY(CellPosition(row, col)) + extra;
         QPoint target = tmpKeyRect.translated(xy).topLeft();
 
         QColor color  = Qt::white;
@@ -3700,9 +3701,11 @@ void CellArea::drawKeyframeLine(QPainter &p, int col,
                                               : PredefinedRect::KEY_ICON)
                              .translated(-frameAdj / 2);
   QPoint begin =
-      keyRect.center() + m_viewer->positionToXY(CellPosition(rows.from(), col));
+      keyRect.center() + m_viewer->positionToXY(CellPosition(rows.from(), col)) +
+      QPoint(0, m_viewer->getRowExtra(col));
   QPoint end =
-      keyRect.center() + m_viewer->positionToXY(CellPosition(rows.to(), col));
+      keyRect.center() + m_viewer->positionToXY(CellPosition(rows.to(), col)) +
+      QPoint(0, m_viewer->getRowExtra(col));
   begin.setX(begin.x() - 2);
   end.setX(end.x() - 2);
   if (!Preferences::instance()->isShowDragBarsEnabled() &&
@@ -4025,7 +4028,8 @@ void CellArea::mousePressEvent(QMouseEvent *event) {
     int row                   = cellPosition.frame();
     int col                   = cellPosition.layer();
     QPoint cellTopLeft        = m_viewer->positionToXY(CellPosition(row, col));
-    QPoint mouseInCell        = event->pos() - cellTopLeft;
+    QPoint mouseInCell        = event->pos() - cellTopLeft -
+                         QPoint(0, m_viewer->getRowExtra(col));
     int x                     = mouseInCell.x();  // where in the cell click is
 
     // Check if a note is clicked
@@ -4205,6 +4209,9 @@ void CellArea::mousePressEvent(QMouseEvent *event) {
       m_viewer->setCurrentColumn(edge.m_col);
       grabEdge(edge);
       setDragTool(XsheetGUI::DragTool::makeDrawingEdgeTool(m_viewer));
+    } else if (event->modifiers() == Qt::NoModifier &&
+               selectWholeDrawing(row, col)) {
+      setDragTool(XsheetGUI::DragTool::makeDrawingMoveTool(m_viewer));
     } else if (m_levelExtenderRect.contains(pos.x, pos.y)) {
       m_viewer->getKeyframeSelection()->selectNone();
       if (event->modifiers() & Qt::ControlModifier)
@@ -4432,7 +4439,8 @@ void CellArea::mouseMoveEvent(QMouseEvent *event) {
   QPoint cellTopLeft        = m_viewer->positionToXY(CellPosition(row, col));
   int x                     = m_pos.x() - cellTopLeft.x();
   int y                     = m_pos.y() - cellTopLeft.y();
-  QPoint mouseInCell        = m_pos - cellTopLeft;
+  QPoint mouseInCell =
+      m_pos - cellTopLeft - QPoint(0, m_viewer->getRowExtra(col));
 
   bool updateViewer = (m_keyHighlight != QPoint(-1, -1)) ||
                       m_loopFrameMarkerHighlight != QPoint(-1, -1);
@@ -4646,7 +4654,8 @@ void CellArea::mouseDoubleClickEvent(QMouseEvent *event) {
 
   if (Preferences::instance()->isShowKeyframesOnXsheetCellAreaEnabled()) {
     QPoint cellTopLeft   = m_viewer->positionToXY(CellPosition(row, col));
-    QPoint mouseInCell   = event->pos() - cellTopLeft;
+    QPoint mouseInCell   = event->pos() - cellTopLeft -
+                         QPoint(0, m_viewer->getRowExtra(col));
     TXsheet *xsh         = m_viewer->getXsheet();
     TStageObject *pegbar = xsh->getStageObject(m_viewer->getObjectId(col));
     int k0, k1;
@@ -4724,7 +4733,8 @@ void CellArea::contextMenuEvent(QContextMenuEvent *event) {
   m_viewer->getCellSelection()->getSelectedCells(r0, c0, r1, c1);
 
   QPoint cellTopLeft = m_viewer->positionToXY(CellPosition(row, col));
-  QPoint mouseInCell = event->pos() - cellTopLeft;
+  QPoint mouseInCell =
+      event->pos() - cellTopLeft - QPoint(0, m_viewer->getRowExtra(col));
   bool isKeyframeFrame =
       Preferences::instance()->isShowKeyframesOnXsheetCellAreaEnabled() &&
       pegbar && pegbar->getKeyframeRange(k0, k1) && k0 <= row && row <= k1 + 1;

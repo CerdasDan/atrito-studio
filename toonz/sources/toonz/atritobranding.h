@@ -20,7 +20,7 @@
 namespace Atrito {
 
 inline QString appName() { return QStringLiteral("Atrito Studio"); }
-inline QString appVersion() { return QStringLiteral("0.7.3"); }
+inline QString appVersion() { return QStringLiteral("0.8"); }
 inline QString fullName() { return appName() + " " + appVersion(); }
 
 // Boldonse for titles, Aleo for running text
@@ -68,6 +68,7 @@ class BrandTranslator final : public QTranslator {
         {"FX", "Efeitos"},
         {"StopMotion", "Stop motion"},
         {"Browser", "Arquivos"},
+        {"Camera", "Câmera"},
         {"Level", "Camada"},
         {"Render", "Renderizar"},
         {"Cells", "Quadro"},

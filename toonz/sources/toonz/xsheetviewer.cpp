@@ -2,8 +2,10 @@
 
 #include "xsheetviewer.h"
 #include "atritotimeline.h"
+#include "atritocamera.h"
 #include "sceneviewerevents.h"
 #include "tapp.h"
+#include "tools/toolhandle.h"
 #include "floatingpanelcommand.h"
 #include "menubarcommandids.h"
 #include "toonz/tcolumnhandle.h"
@@ -261,6 +263,7 @@ XsheetViewer::XsheetViewer(QWidget *parent, Qt::WindowFlags flags)
     , m_timelineBar(nullptr)
     , m_timelineCorner(nullptr)
     , m_timelineFoot(nullptr)
+    , m_cameraLane(nullptr)
     , m_rowLayers(false)
     , m_lockedLayer(-1) {
   m_xsheetLayout = Preferences::instance()->getLoadedXsheetLayout();
@@ -324,6 +327,27 @@ XsheetViewer::XsheetViewer(QWidget *parent, Qt::WindowFlags flags)
   m_timelineFoot = new QWidget(this);
   m_timelineFoot->setObjectName("TimelineFoot");
   m_timelineFoot->setAttribute(Qt::WA_StyledBackground);
+  m_cameraLane = new CameraLane(this);
+  m_cameraLane->hide();
+  connect(m_cellScrollArea->horizontalScrollBar(), SIGNAL(valueChanged(int)),
+          m_cameraLane, SLOT(update()));
+  // the row of the camera comes and goes with its tool
+  auto refreshLane = [this]() {
+    if (!isVisible() || orientation()->isVerticalTimeline()) return;
+    if (CameraLane::isNeeded() == m_cameraLane->isHidden()) {
+      positionSections();
+      refreshContentSize(0, 0);
+    }
+    m_cameraLane->update();
+  };
+  connect(TApp::instance()->getCurrentTool(), &ToolHandle::toolSwitched, this,
+          refreshLane);
+  connect(TApp::instance()->getCurrentXsheet(), &TXsheetHandle::xsheetChanged,
+          this, refreshLane);
+  connect(TApp::instance()->getCurrentXsheet(), &TXsheetHandle::xsheetSwitched,
+          this, refreshLane);
+  connect(TApp::instance()->getCurrentFrame(), &TFrameHandle::frameSwitched,
+          m_cameraLane, [this]() { m_cameraLane->update(); });
 
   m_frameScroller.setFrameScrollArea(m_cellScrollArea);
   connect(&m_frameScroller, &Spreadsheet::FrameScroller::prepareToScrollOffset,
@@ -462,6 +486,8 @@ void XsheetViewer::positionSections() {
     m_timelineBar->setGeometry(0, 0, geometry().width(), TimelineBar::Height);
     headerLayer = headerLayer.adjusted(TimelineBar::Height, TimelineBar::Height);
     bodyLayer   = bodyLayer.adjusted(TimelineBar::Height, 0);
+    if (CameraLane::isNeeded())
+      bodyLayer = bodyLayer.adjusted(CameraLane::Height, 0);
     m_toolbar->showToolbar(false);
     m_toolbarScrollArea->setGeometry(0, 0, 0, 0);
   } else if (Preferences::instance()->isShowQuickToolbarEnabled()) {
@@ -537,6 +563,12 @@ void XsheetViewer::positionSections() {
                                 m_columnScrollArea->width() - 1,
                                 XsheetGUI::SCROLLBAR_WIDTH);
     m_timelineFoot->raise();
+    m_cameraLane->setVisible(CameraLane::isNeeded());
+    m_cameraLane->setGeometry(0, headerLayer.to(), geometry().width(),
+                              CameraLane::Height);
+    m_cameraLane->raise();
+  } else {
+    m_cameraLane->hide();
   }
 }
 
@@ -839,10 +871,7 @@ bool XsheetViewer::refreshContentSize(int dx, int dy) {
     contentSize = positionToXY(CellPosition(frameCount + 1, firstCol));
 
     ColumnFan *fan = xsh->getColumnFan(m_orientation);
-    contentSize.setY(contentSize.y() + 1 +
-                     (fan->isActive(firstCol)
-                          ? m_orientation->cellHeight()
-                          : m_orientation->foldedCellSize()));
+    contentSize.setY(contentSize.y() + 1 + fan->getSize(firstCol));
   }
 
   QSize actualSize(contentSize.x(), contentSize.y());
@@ -900,9 +929,7 @@ void XsheetViewer::updateAreeSize() {
           positionToXY(CellPosition(xsh->getFrameCount() + 1, firstCol));
 
       ColumnFan *fan = xsh->getColumnFan(m_orientation);
-      areaFilled.setY(areaFilled.y() + 1 + (fan->isActive(firstCol)
-                                                ? o->cellHeight()
-                                                : o->foldedCellSize()));
+      areaFilled.setY(areaFilled.y() + 1 + fan->getSize(firstCol));
     }
   }
   if (viewArea.width() < areaFilled.x()) viewArea.setWidth(areaFilled.x());
@@ -934,8 +961,7 @@ int XsheetViewer::colToTimelineLayerAxis(int layer) const {
   ColumnFan *fan = xsh->getColumnFan(o);
 
   int yBottom = o->colToLayerAxis(layer, fan) +
-                (fan->isActive(layer) ? o->cellHeight() : o->foldedCellSize()) -
-                1;
+                fan->getSize(layer) - 1;
   int columnCount = std::max(1, xsh->getColumnCount());
   int layerHeightActual =
       m_columnArea->height() - 2;  // o->colToLayerAxis(columnCount, fan) - 1;
@@ -1030,9 +1056,7 @@ QPoint XsheetViewer::positionToXY(const CellPosition &pos) const {
   // area
   // since the layers are flipped
 
-  usePoint.setY(usePoint.y() - o->cellHeight() + (fan->isActive(pos.layer())
-                                                      ? o->cellHeight()
-                                                      : o->foldedCellSize()));
+  usePoint.setY(usePoint.y() - o->cellHeight() + fan->getSize(pos.layer()));
   int columnCount = std::max(1, xsh->getColumnCount());
   int colsHeight  = o->colToLayerAxis(columnCount, fan);
 
@@ -1042,6 +1066,26 @@ QPoint XsheetViewer::positionToXY(const CellPosition &pos) const {
     usePoint.setY(0);
 
   return usePoint;
+}
+
+// Atrito Studio: the marks inside a row were placed for the height of a layer;
+// in the taller ones they keep their distance to the bottom
+
+int XsheetViewer::getTimelineHeaderWidth() const {
+  return m_columnScrollArea->geometry().right() + 1;
+}
+
+int XsheetViewer::getTimelineScroll() const {
+  return m_cellScrollArea->horizontalScrollBar()->value();
+}
+
+//-----------------------------------------------------------------------------
+
+int XsheetViewer::getRowExtra(int col) const {
+  const Orientation *o = orientation();
+  TXsheet *xsh         = getXsheet();
+  if (!xsh || o->isVerticalTimeline()) return 0;
+  return std::max(0, xsh->getColumnFan(o)->getSize(col) - o->cellHeight());
 }
 
 int XsheetViewer::columnToLayerAxis(int layer) const {
@@ -1726,7 +1770,8 @@ void XsheetViewer::scrollToColumn(int col) {
   if (orientation()->isVerticalTimeline())
     scrollToHorizontalRange(x0, x1);
   else {
-    if (colNext == col) x1 += m_orientation->cellHeight();
+    if (colNext == col)
+      x1 += getXsheet()->getColumnFan(m_orientation)->getSize(col);
 
     scrollToVerticalRange(x0, x1);
   }

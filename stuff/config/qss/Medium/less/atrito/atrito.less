@@ -1,8 +1,11 @@
 // -----------------------------------------------------------------------------
 // Atrito Studio: base comum dos temas AtritoClaro e AtritoNegativo
 // -----------------------------------------------------------------------------
-// Cada tema define @paper (papel), @ink (tinta), @hover e @off.
-// O amarelo da marca só aparece sobre preto, na linha do tempo.
+// Relevos cinza, como nos programas de pintura dos anos 90. Cada tema define:
+// @paper (corpo da janela), @ink (tinta), @light e @shade (lados do relevo),
+// @well (onde se escreve ou escolhe), @active (o que está ligado), @line,
+// @note, @hover e @off (desligado).
+// O amarelo da marca aparece em pequenos detalhes, sempre sobre preto.
 
 @yellow: #EDFF00;
 
@@ -11,11 +14,11 @@
 @accent: @ink;
 @text-color: @ink;
 @text-color-disabled: @off;
-@hl-bg-color: @ink;
-@hl-text-color: @paper;
+@hl-bg-color: @active;
+@hl-text-color: #ffffff;
 @hl-bg-color-disabled: @off;
-@hl-bg-color-secondary: @ink;
-@hl-text-color-secondary: @paper;
+@hl-bg-color-secondary: @active;
+@hl-text-color-secondary: #ffffff;
 @dialogButtonFrame-bg-color: @paper;
 @tooltip-bg-color: @paper;
 @tooltip-border-color: @ink;
@@ -29,27 +32,27 @@
 @tab-border-color: @ink;
 @tab-bg-color-hover: @hover;
 @tab-text-color-hover: @ink;
-@tab-bg-color-selected: @ink;
-@tab-text-color-selected: @paper;
+@tab-bg-color-selected: @active;
+@tab-text-color-selected: #ffffff;
 
 // Menus
 @menu-bg-color: @paper;
 @menu-border-color: @ink;
-@menu-separator-color: @ink;
+@menu-separator-color: @shade;
 @menu-checkbox-text-color-selected: @ink;
-@menu-icon-checked-bg-color: @ink;
+@menu-icon-checked-bg-color: @active;
 @menu-icon-checked-border-color: @ink;
 
 // Barras de rolagem
-@scrollbar-bg-color: @paper;
-@scrollbar-handle-border-size: 2;
+@scrollbar-bg-color: @line;
+@scrollbar-handle-border-size: 1;
 @scrollbar-handle-radius: 0;
 @scrollbar-handle-margin: 1;
 @scrollbar-handle-bg-color: @paper;
 @scrollbar-handle-border-color: @ink;
 @scrollbar-handle-bg-color-hover: @hover;
 @scrollbar-handle-border-color-hover: @ink;
-@scrollbar-handle-bg-color-pressed: @ink;
+@scrollbar-handle-bg-color-pressed: @shade;
 @scrollbar-handle-border-color-pressed: @ink;
 
 // Paleta
@@ -64,15 +67,15 @@
 @button-bg-color-hover: @hover;
 @button-border-color-hover: @ink;
 @button-text-color-hover: @ink;
-@button-bg-color-pressed: @ink;
+@button-bg-color-pressed: @active;
 @button-border-color-pressed: @ink;
-@button-text-color-pressed: @paper;
-@button-bg-color-checked: @ink;
+@button-text-color-pressed: #ffffff;
+@button-bg-color-checked: @active;
 @button-border-color-checked: @ink;
-@button-text-color-checked: @paper;
-@button-bg-color-checked-hover: @ink;
+@button-text-color-checked: #ffffff;
+@button-bg-color-checked-hover: @active;
 @button-border-color-checked-hover: @ink;
-@button-bg-color-checked-hover-pressed: @ink;
+@button-bg-color-checked-hover-pressed: @active;
 @button-bg-color-focus: @paper;
 @button-border-color-focus: @ink;
 @button-text-color-focus: @ink;
@@ -83,16 +86,16 @@
 @toolbutton-bg-color-hover: @hover;
 @toolbutton-border-color-hover: @hover;
 @toolbutton-text-color-hover: @ink;
-@toolbutton-bg-color-checked: @ink;
+@toolbutton-bg-color-checked: @active;
 @toolbutton-border-color-checked: @ink;
-@toolbutton-text-color-checked: @paper;
-@toolbutton-bg-color-checked-hover: @ink;
+@toolbutton-text-color-checked: #ffffff;
+@toolbutton-bg-color-checked-hover: @active;
 @toolbutton-border-color-checked-hover: @ink;
 @toolbutton-bg-color-disabled: @off;
 
 // Campos
 @combobox-dropdown-border-radius: 0;
-@input-bg-color: @paper;
+@input-bg-color: @well;
 @input-border-color: @ink;
 @input-border-radius: 0;
 @input-text-color: @ink;
@@ -118,20 +121,20 @@
 @title-bg-color: @paper;
 @title-text-color: @ink;
 @title-text-color-active: @ink;
-@title-border-width: 2px;
+@title-border-width: 0px;
 @title-button-rollover-color: @hover;
 @title-button-pressed-color: @ink;
 
 // Arquivos e listas
-@tree-bg-color: @paper;
-@tree-bg-color-alt: @paper;
-@prefs-tree-bg-color: @paper;
-@browser-itemview-col-color: @paper;
-@browser-itemview-bg-color: @paper;
-@browser-itemview-bg-color-alt: @paper;
+@tree-bg-color: @well;
+@tree-bg-color-alt: @well;
+@prefs-tree-bg-color: @well;
+@browser-itemview-col-color: @well;
+@browser-itemview-bg-color: @well;
+@browser-itemview-bg-color-alt: @well;
 
 // Visor: cinza neutro em volta do desenho
-@viewer-gray: #858585;
+@viewer-gray: @stage;
 @viewer-ruler-scale-color: @ink;
 @viewer-ruler-border-color: @ink;
 @viewer-ruler-ToolOptionValues-color: @ink;
@@ -140,7 +143,8 @@
 @progressbar-bg-color: @paper;
 @progressbar-chunk-bg-color: @ink;
 
-// Linha do tempo: sempre em negativo, nos dois temas
+// Ficha de filmagem: sempre em negativo, nos dois temas. A linha do tempo
+// usa as cores do programa (atritotimeline.cpp)
 @xsheet-text-color: #ffffff;
 @xsheet-selected-text-color: #000000;
 @xsheet-currentFrame-text-color: @yellow;
@@ -208,93 +212,226 @@ SceneViewer {
 }
 
 TPanelTitleBar {
-  height: 24;
-  min-height: 24;
-  qproperty-Striped: true; // barra listrada e título no centro
+  height: 26;
+  min-height: 26;
+  qproperty-Striped: true; // caixa, listras e título no centro
 }
 
-#TopBarTab::tab {
-  border: 2 solid @ink;
-  margin: 2 3 2 3;
-  padding: 2 9 2 9;
-  &:selected {
-    background-color: @ink;
-    color: @paper;
-  }
+// Relevos
+.raised() {
+  border: 2 solid @shade;
+  border-top-color: @light;
+  border-left-color: @light;
+  border-radius: 0;
+}
+.sunken() {
+  border: 1 solid @light;
+  border-top-color: #000000;
+  border-left-color: #000000;
+  border-radius: 0;
 }
 
-#toolGrid, #toolGridArea, #LayersPane, #LayersScrollArea, #BrushPane,
-#BrushScrollArea, #BrushContent, #ColorPane, #ColorScrollArea {
-  background-color: @paper;
-}
-
-// Thin, to leave room for the three columns
-#toolGridArea QScrollBar:vertical {
-  width: 8;
-  &::handle {
-    margin: 0;
-  }
-  &::add-line, &::sub-line {
-    height: 0;
-  }
-}
-
-#toolGroupLabel {
+QPushButton, #PushButton_NoPadding {
+  .raised();
   background-color: @paper;
   color: @ink;
+  padding: 4 12;
+  &:hover {
+    background-color: @hover;
+    border-color: @shade;
+    border-top-color: @light;
+    border-left-color: @light;
+  }
+  &:pressed, &:checked, &:checked:hover {
+    background-color: @active;
+    border: 2 solid #000000;
+    color: #ffffff;
+  }
+  &:disabled {
+    color: @off;
+  }
+}
+
+QComboBox {
+  .raised();
+  background-color: @paper;
+  color: @ink;
+  &:hover {
+    background-color: @hover;
+  }
+  &:disabled {
+    color: @off;
+  }
+}
+
+QComboBox QAbstractItemView, QListView, QTreeView, QListWidget, QTreeWidget {
+  background-color: @well;
+  color: @ink;
+}
+
+QLineEdit, QSpinBox, QDoubleSpinBox, QTextEdit, QPlainTextEdit, QTextBrowser,
+#LevelNameLineEdit {
+  .sunken();
+  background-color: @well;
+  color: @ink;
+}
+
+QMenu {
+  background-color: @paper;
+  border: 1 solid @outline;
+  color: @ink;
+  &::item:selected {
+    background-color: @active;
+    color: #ffffff;
+  }
+  &::item:disabled {
+    color: @off;
+  }
+}
+
+QDialog, DVGui--Dialog {
+  background-color: @paper;
+}
+
+#TopBar, #TopBarTabContainer, #TopBar QMenuBar {
+  background-color: @paper;
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+
+#TopBar {
+  border-bottom: 1 solid @outline;
+}
+
+#TopBar QMenuBar {
+  font-size: 15px;
+  &::item {
+    background-color: transparent;
+    color: @ink;
+    padding: 5 9 5 9;
+    &:selected, &:pressed {
+      background-color: @active;
+      color: #ffffff;
+    }
+  }
+}
+
+#TopBarName, #TimelineRate {
+  background-color: transparent;
+  border: 0;
+  color: @ink;
+}
+
+#TimelineRate:hover {
+  text-decoration: underline;
+}
+
+#TimelineFrame {
+  background-color: #000000;
+  color: @yellow;
   font-weight: bold;
-  margin-top: 3;
+  padding: 0 12;
 }
 
-#LayersLine {
-  background-color: @ink;
+#toolGrid, #toolGridArea, #LayersPane, #BrushPane, #BrushScrollArea,
+#BrushContent, #BrushContent QWidget, #ColorPane, #ColorPane QLabel,
+#LayersPane QLabel, #toolGroupLabel {
+  background-color: @paper;
+  color: @ink;
 }
 
-#LayersButton {
-  border: 2 solid @ink;
-  border-radius: 0;
-  padding: 4 4;
+#LayersScrollArea, #ColorScrollArea {
+  background-color: @well;
 }
 
-// Black in both themes: the yellow of the shortcut only goes on black
+#toolGridArea, #BrushScrollArea, #ColorScrollArea, #LayersScrollArea {
+  QScrollBar:vertical {
+    width: 9;
+    &::handle {
+      margin: 0;
+    }
+    &::add-line, &::sub-line {
+      height: 0;
+    }
+  }
+}
+
+// O número parece texto, até ser usado
+#BrushContent #AtritoValue, #LayersPane #AtritoValue, #AtritoValue {
+  background-color: transparent;
+  border: 1 solid transparent;
+  color: @ink;
+  padding: 0 1;
+  &:hover, &:focus {
+    background-color: @well;
+    border-color: @shade;
+  }
+  &:disabled {
+    color: @off;
+  }
+}
+
+#BrushContent #AtritoField, #AtritoField {
+  .sunken();
+  background-color: @well;
+  color: @ink;
+  padding: 0 6;
+  &:disabled {
+    color: @off;
+  }
+}
+
+// Preto nos dois temas: o amarelo do atalho só vai sobre preto
 QToolTip {
   background-color: #000000;
-  border: 2 solid #ffffff;
+  border: 1 solid @shade;
   color: #ffffff;
   padding: 4;
 }
 
-#toolGrid QToolButton#toolGridButton {
-  background-color: @paper;
-  border: 2 solid @ink;
-  border-radius: 0;
-  margin: 0;
-  padding: 0;
-  &:hover {
-    background-color: @hover;
-  }
-  &:checked {
-    background-color: @ink;
-  }
-  &:disabled {
-    border-color: @off;
-  }
-}
-
-QTextEdit,
-QPlainTextEdit,
-QTextBrowser {
-  background-color: @paper;
-  border: 2 solid @ink;
-  color: @ink;
-}
-
 #expandButton:checked {
-  background-color: @ink;
-  border-color: @ink;
-  color: @paper;
+  background-color: @active;
+  border-color: @active;
+  color: #ffffff;
 }
 
+// Linha do tempo: o canto entre os nomes e a régua, e o da barra de rolagem
+#TimelineCorner {
+  background-color: @paper;
+  border: 0;
+  border-right: 1 solid #000000;
+  border-bottom: 1 solid #000000;
+}
+
+#TimelineFoot {
+  background-color: @paper;
+  border: 0;
+  border-right: 1 solid #000000;
+}
+
+#FunctionSearch {
+  background-color: transparent;
+  border: 0;
+  color: @ink;
+  padding: 0 8;
+}
+
+#FunctionList {
+  background-color: @well;
+  border: 1 solid @outline;
+  color: @ink;
+  &::item {
+    height: 26;
+    padding-left: 8;
+    &:selected, &:hover {
+      background-color: @active;
+      color: #ffffff;
+    }
+  }
+}
+
+// Ficha de filmagem
 XsheetViewer {
   qproperty-TimelinePreviewButtonBgOnColor: #000000;
   qproperty-TimelinePreviewButtonBgOffColor: #000000;
@@ -323,98 +460,10 @@ XsheetViewer {
   qproperty-TimelineConfigButtonImage: url('../Medium/imgs/white/timeline_config.svg');
 }
 
-// Linha do tempo: o canto vazio entre os nomes e a régua
-#TimelineCorner {
-  background-color: #000000;
-  border: 0;
-  border-right: 2 solid #ffffff;
-  border-bottom: 2 solid #ffffff;
+// Linha do tempo com poucas camadas: o que sobra embaixo delas
+#xsheetArea {
+  background-color: @well;
 }
-
-#TimelineFoot {
-  background-color: #000000;
-  border: 0;
-  border-right: 2 solid #ffffff;
-}
-
-#TimelineFrame {
-  font-weight: bold;
-  background-color: transparent;
-  color: @ink;
-}
-
-#TimelineRate {
-  background-color: transparent;
-  border: 0;
-  color: @ink;
-  &:hover {
-    text-decoration: underline;
-  }
-}
-
-// Topo
-#TopBarName {
-  background-color: transparent;
-  color: @ink;
-}
-
-#TopBar QMenuBar {
-  font-size: 15px;
-  &::item {
-    padding: 6 9 6 9;
-  }
-}
-
-#FunctionSearch {
-  border: 2 solid @ink;
+#xsheetScrollArea, #ScrollColumnArea, #ScrollRowArea {
   background-color: @paper;
-  color: @ink;
-  padding: 0 8;
-}
-
-#FunctionList {
-  background-color: @paper;
-  border: 2 solid @ink;
-  color: @ink;
-  &::item {
-    height: 26;
-    padding-left: 8;
-    &:selected, &:hover {
-      background-color: @ink;
-      color: @paper;
-    }
-  }
-}
-
-// Painéis Pincel e Cor
-#BrushContent, #BrushContent QWidget, #ColorPane QLabel {
-  background-color: @paper;
-  color: @ink;
-}
-
-#ColorTitle {
-  font-weight: bold;
-}
-
-#AtritoField {
-  background-color: @paper;
-  border: 2 solid @ink;
-  border-radius: 0;
-  color: @ink;
-  padding: 0 4;
-  &:disabled {
-    border-color: @off;
-    color: @off;
-  }
-}
-
-#BrushScrollArea QScrollBar:vertical, #ColorScrollArea QScrollBar:vertical,
-#LayersScrollArea QScrollBar:vertical {
-  width: 8;
-  &::handle {
-    margin: 0;
-  }
-  &::add-line, &::sub-line {
-    height: 0;
-  }
 }

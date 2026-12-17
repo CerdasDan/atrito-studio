@@ -1,6 +1,7 @@
 
 
 #include "viewerdraw.h"
+#include "atritoscene.h"
 #include "tapp.h"
 #include "toonz/txsheethandle.h"
 #include "toonz/tscenehandle.h"
@@ -180,6 +181,30 @@ void getCameraSection(T3DPointD points[4], int row, double z)
 
 }
 */
+
+//-----------------------------------------------------------------------------
+
+// A rectangle of lines as wide as asked, dashed or not
+void drawFrameLines(const TRectD &r, double width, double dash,
+                    const TPixel32 &color) {
+  tglColor(color);
+  const TPointD p[4] = {r.getP00(), r.getP10(), r.getP11(), r.getP01()};
+  for (int i = 0; i < 4; i++) {
+    const TPointD a = p[i], b = p[(i + 1) % 4];
+    const double length = tdistance(a, b);
+    if (length <= 0) continue;
+    const TPointD u   = (b - a) * (1 / length);
+    const double step = dash > 0 ? dash * 2 : length;
+    const double full = dash > 0 ? dash : length;
+    if (length / step > 4000) continue;
+    for (double d = 0; d < length; d += step) {
+      const TPointD s = a + u * d, e = a + u * std::min(length, d + full);
+      const double h = width * 0.5;
+      tglFillRect(std::min(s.x, e.x) - h, std::min(s.y, e.y) - h,
+                  std::max(s.x, e.x) + h, std::max(s.y, e.y) + h);
+    }
+  }
+}
 
 //-----------------------------------------------------------------------------
 }  // namespace
@@ -557,7 +582,27 @@ TRectD ViewerDraw::getCameraRect() {
 
 //-----------------------------------------------------------------------------
 
-void ViewerDraw::drawSafeArea() {
+void ViewerDraw::drawPaper(double pixelSize, double scale) {
+  const TRectD rect = TScale(scale) * getCameraRect();
+  drawFrameLines(rect, 2 * pixelSize, 0, TPixel32::Black);
+}
+
+//-----------------------------------------------------------------------------
+
+void ViewerDraw::drawSafeArea(double pixelSize) {
+  if (isOneBitTheme()) {
+    const AtritoScene::SafeArea &safe = AtritoScene::extras().m_safe;
+    TRectD area                       = getCameraRect();
+    const double lx = area.getLx() * 0.01, ly = area.getLy() * 0.01;
+    if (safe.m_top + safe.m_bottom + safe.m_side <= 0) return;
+    area.x0 += lx * safe.m_side;
+    area.x1 -= lx * safe.m_side;
+    area.y0 += ly * safe.m_bottom;
+    area.y1 -= ly * safe.m_top;
+    drawFrameLines(area, 3 * pixelSize, 0, TPixel32::White);
+    drawFrameLines(area, 1.5 * pixelSize, 6 * pixelSize, TPixel32::Black);
+    return;
+  }
   TRectD rect = getCameraRect();
   glColor3d(1.0, 0.0, 0.0);
   glLineStipple(1, 0xCCCC);
@@ -723,8 +768,30 @@ void ViewerDraw::drawCamera(unsigned long flags, double pixelSize) {
 
   TRectD rect = getCameraRect();
 
+  if (cameraRef && !camera3d && !subcamera && isOneBitTheme()) {
+    drawFrameLines(rect.enlarge(1 * pixelSize), 2 * pixelSize, 0,
+                   TPixel32(0x1a, 0x1a, 0x1a));
+    return;
+  }
   if (!cameraRef && !camera3d && !subcamera && isOneBitTheme()) {
-    // Atrito Studio: the frame of the paper, black, white and black
+    // Atrito Studio: the frame of the video, black, white and black; what is
+    // left of the paper is a little darker
+    if (AtritoScene::extras().m_paper > 1.001) {
+      glEnable(GL_BLEND);
+      glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+      glColor4ub(0, 0, 0, 26);
+      const double d = std::max(rect.getLx(), rect.getLy()) * 20;
+      tglFillRect(rect.x0 - d, rect.y0 - d, rect.x1 + d, rect.y0);
+      tglFillRect(rect.x0 - d, rect.y1, rect.x1 + d, rect.y1 + d);
+      tglFillRect(rect.x0 - d, rect.y0, rect.x0, rect.y1);
+      tglFillRect(rect.x1, rect.y0, rect.x1 + d, rect.y1);
+      glDisable(GL_BLEND);
+      drawFrameLines(rect.enlarge(1.5 * pixelSize), 3 * pixelSize, 0,
+                     TPixel32::White);
+      drawFrameLines(rect.enlarge(1 * pixelSize), 2 * pixelSize, 0,
+                     TPixel32(0x1a, 0x1a, 0x1a));
+      return;
+    }
     for (int i = 2; i >= 0; i--) {
       const double d = 2 * (i + 1) * pixelSize;
       const TRectD r = rect.enlarge(d), in = rect.enlarge(d - 2 * pixelSize);

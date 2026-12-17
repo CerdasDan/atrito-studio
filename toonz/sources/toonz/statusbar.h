@@ -33,6 +33,8 @@ public:
   void updateFrameText(QString text);
 
   void refreshStatusBar() { updateInfoText(); }
+  //! Atrito Studio: takes the place of everything else
+  void setInfoBar(QWidget *bar);
 
 protected:
   StatusLabel *m_currentFrameLabel, *m_infoLabel;

@@ -54,18 +54,15 @@
 
 namespace {
 
-const int Margin       = 8;
-const int FolderHeight = 46;
-const int LayerHeight  = 32;
-const int TabHeight    = 7;
-const int SpineWidth   = 14;
+const int Margin       = 10;
+const int FolderHeight = 44;
+const int LayerHeight  = 31;
+const int Indent       = 21;  // of the layers of a folder
 
 TXsheet *currentXsheet() {
   return TApp::instance()->getCurrentXsheet()->getXsheet();
 }
 
-using Atrito::inkColor;
-using Atrito::paperColor;
 
 QString layerName(TXsheet *xsh, int col) {
   return QString::fromStdString(
@@ -102,48 +99,47 @@ QString layerType(TXsheet *xsh, int col) {
 
 //-----------------------------------------------------------------------------
 
+// The eye and the lock, in pixels of 1
 void drawEye(QPainter &p, const QRect &rect, const QColor &color, bool open) {
-  p.save();
-  p.setRenderHint(QPainter::Antialiasing);
-  p.translate(QRectF(rect).center());
-  p.setPen(QPen(color, 1.6));
-  QPainterPath eye(QPointF(-9, 0));
+  const QPoint o = rect.center() - QPoint(8, 4);
+  auto r = [&](int x, int y, int w, int h) {
+    p.fillRect(o.x() + x, o.y() + y, w, h, color);
+  };
   if (open) {
-    eye.quadTo(0, -10, 9, 0);
-    eye.quadTo(0, 10, -9, 0);
-    p.drawPath(eye);
-    p.setBrush(color);
-    p.drawEllipse(QPointF(0, 0), 2.4, 2.4);
+    r(5, 0, 8, 2);
+    r(2, 2, 3, 2);
+    r(13, 2, 3, 2);
+    r(0, 4, 2, 2);
+    r(16, 4, 2, 2);
+    r(2, 6, 3, 2);
+    r(13, 6, 3, 2);
+    r(5, 8, 8, 2);
+    r(7, 3, 4, 4);
   } else {
-    eye.quadTo(0, 8, 9, 0);
-    p.drawPath(eye);
-    p.drawLine(QPointF(-5, 3), QPointF(-7, 6));
-    p.drawLine(QPointF(0, 4.5), QPointF(0, 8));
-    p.drawLine(QPointF(5, 3), QPointF(7, 6));
+    r(0, 3, 2, 2);
+    r(16, 3, 2, 2);
+    r(2, 5, 3, 2);
+    r(13, 5, 3, 2);
+    r(5, 7, 8, 2);
   }
-  p.restore();
 }
 
 void drawLock(QPainter &p, const QRect &rect, const QColor &color,
               bool locked) {
-  p.save();
-  p.setRenderHint(QPainter::Antialiasing);
-  p.translate(QRectF(rect).center() + QPointF(0, 1));
-  p.setPen(QPen(color, 1.8));
-  QPainterPath shackle(QPointF(-3.5, 0));
-  shackle.lineTo(-3.5, -3);
-  shackle.arcTo(QRectF(-3.5, -6.5, 7, 7), 180, -180);
-  if (locked) shackle.lineTo(3.5, 0);
-  p.drawPath(shackle);
-  if (locked) p.setBrush(color);
-  p.drawRect(QRectF(-5.5, -0.5, 11, 7));
-  p.restore();
+  const QPoint o = rect.center() - QPoint(4, 6);
+  auto r = [&](int x, int y, int w, int h) {
+    p.fillRect(o.x() + x, o.y() + y, w, h, color);
+  };
+  r(3, 0, 4, 2);
+  r(1, 2, 2, 3);
+  if (locked) r(7, 2, 2, 3);
+  r(0, 5, 10, 7);
 }
 
 void drawPicture(QPainter &p, const QRect &rect, const QPixmap &picture) {
   // paper is always white: the drawings are made for it. So the frame is black,
   // which shows on any background
-  p.fillRect(rect.adjusted(-2, -2, 2, 2), Qt::black);
+  p.fillRect(rect.adjusted(-1, -1, 1, 1), Qt::black);
   p.fillRect(rect, Qt::white);
   if (picture.isNull()) return;
   QPixmap scaled = picture.scaled(rect.size(), Qt::KeepAspectRatio,
@@ -281,6 +277,42 @@ public:
   int getHistoryType() override { return HistoryType::Xsheet; }
 };
 
+//-----------------------------------------------------------------------------
+
+class LayerBlendUndo final : public TUndo {
+  int m_col;
+  TXshColumn::BlendMode m_old, m_new;
+
+  void set(TXshColumn::BlendMode mode) const {
+    if (TXshColumn *column = currentXsheet()->getColumn(m_col))
+      column->setBlendMode(mode);
+    TApp::instance()->getCurrentScene()->notifySceneChanged();
+    notifyLayersChanged();
+  }
+
+public:
+  LayerBlendUndo(int col, TXshColumn::BlendMode before,
+                 TXshColumn::BlendMode after)
+      : m_col(col), m_old(before), m_new(after) {}
+  void undo() const override { set(m_old); }
+  void redo() const override { set(m_new); }
+  int getSize() const override { return sizeof(*this); }
+  QString getHistoryString() override { return QObject::tr("Modo da camada"); }
+  int getHistoryType() override { return HistoryType::Xsheet; }
+};
+
+const struct {
+  TXshColumn::BlendMode m_mode;
+  const char *m_name, *m_help;
+} BlendModes[] = {
+    {TXshColumn::NormalBlend, QT_TRANSLATE_NOOP("LayersPane", "Normal"), ""},
+    {TXshColumn::MultiplyBlend, QT_TRANSLATE_NOOP("LayersPane", "Multiplicar"),
+     QT_TRANSLATE_NOOP("LayersPane", "escurece: sombra")},
+    {TXshColumn::ScreenBlend, QT_TRANSLATE_NOOP("LayersPane", "Tela"),
+     QT_TRANSLATE_NOOP("LayersPane", "clareia: luz suave")},
+    {TXshColumn::AddBlend, QT_TRANSLATE_NOOP("LayersPane", "Somar"),
+     QT_TRANSLATE_NOOP("LayersPane", "brilho forte")}};
+
 }  // namespace
 
 //=============================================================================
@@ -295,7 +327,8 @@ LayerList::LayerList(QWidget *parent)
     , m_pressedRow(-1)
     , m_dragging(false)
     , m_dropRow(-1)
-    , m_dropPlace(0) {
+    , m_dropPlace(0)
+    , m_hoverRow(-1) {
   setObjectName("LayerList");
   setMouseTracking(true);
   m_nameField->hide();
@@ -317,8 +350,8 @@ QSize LayerList::sizeHint() const {
 void LayerList::rebuild() {
   m_rows.clear();
   if (TXsheet *xsh = currentXsheet()) {
-    int y = 4;
-    layoutRows(xsh, xsh->getColumnCount() - 1, 0, 0, width(), y);
+    int y = 2;
+    layoutRows(xsh, xsh->getColumnCount() - 1, 0, 2, width() - 1, y);
   }
   setMinimumHeight(sizeHint().height());
   updateGeometry();
@@ -348,28 +381,19 @@ void LayerList::layoutRows(TXsheet *xsh, int top, int bottom, int left,
                ->isContainedInFolder(folder->getFolderColumnFolderId()))
       first--;
 
-    y += TabHeight + 6;
-    const int boxLeft = left + Margin, boxRight = right - Margin, boxTop = y;
-    size_t index = m_rows.size();
-    Row row      = {FolderRow, c, first,
-               QRect(boxLeft, y, boxRight - boxLeft, FolderHeight)};
+    const int top      = y;
+    const size_t index = m_rows.size();
+    Row row = {FolderRow, c, first, QRect(left, y, right - left, FolderHeight)};
     m_rows.push_back(row);
     y += FolderHeight;
     if (folder->isExpanded()) {
-      const int contentTop = y;
-      layoutRows(xsh, c - 1, first, boxLeft + 2 + SpineWidth, boxRight - 2, y);
+      layoutRows(xsh, c - 1, first, left + Indent, right, y);
       Row add = {AddRow, c, first,
-                 QRect(boxLeft + 2 + SpineWidth, y,
-                       boxRight - boxLeft - 4 - SpineWidth, LayerHeight - 2)};
+                 QRect(left + Indent, y, right - left - Indent, 26)};
       m_rows.push_back(add);
-      y += LayerHeight - 2;
-      m_rows[index].m_spine =
-          QRect(boxLeft + 2, contentTop, SpineWidth, y - contentTop);
-      y += 2;
+      y += 26;
     }
-    m_rows[index].m_box =
-        QRect(boxLeft, boxTop, boxRight - boxLeft, y - boxTop);
-    y += 6;
+    m_rows[index].m_box = QRect(left, top, right - left, y - top);
     c = first;
   }
 }
@@ -383,33 +407,30 @@ int LayerList::rowAt(const QPoint &pos) const {
 }
 
 QRect LayerList::lockRect(const Row &row) const {
-  return QRect(row.m_rect.right() - 28, row.m_rect.top(), 24,
+  return QRect(row.m_rect.right() - 45, row.m_rect.top(), 18,
                row.m_rect.height());
 }
 
 QRect LayerList::eyeRect(const Row &row) const {
-  return row.m_kind == FolderRow
-             ? QRect(row.m_rect.right() - 56, row.m_rect.top(), 26,
-                     row.m_rect.height())
-             : QRect(row.m_rect.left() + 4, row.m_rect.top(), 26,
-                     row.m_rect.height());
+  return QRect(row.m_rect.right() - 27, row.m_rect.top(), 26,
+               row.m_rect.height());
 }
 
 QRect LayerList::arrowRect(const Row &row) const {
-  return QRect(row.m_rect.left() + 8, row.m_rect.center().y() - 10, 22, 22);
+  return QRect(row.m_rect.left() + 2, row.m_rect.center().y() - 12, 22, 24);
 }
 
 QRect LayerList::nameRect(const Row &row) const {
   if (row.m_kind == FolderRow)
-    return QRect(QPoint(row.m_rect.left() + 92, row.m_rect.top() + 4),
-                 QPoint(eyeRect(row).left() - 4, row.m_rect.center().y()));
-  return QRect(QPoint(row.m_rect.left() + 78, row.m_rect.top()),
+    return QRect(QPoint(row.m_rect.left() + 76, row.m_rect.top() + 4),
+                 QPoint(lockRect(row).left() - 4, row.m_rect.center().y()));
+  return QRect(QPoint(row.m_rect.left() + 48, row.m_rect.top()),
                QPoint(lockRect(row).left() - 4, row.m_rect.bottom()));
 }
 
 //-----------------------------------------------------------------------------
 
-QPixmap LayerList::getPicture(TXsheet *xsh, int col, int frame) const {
+static QPixmap cellPicture(TXsheet *xsh, int col, int frame) {
   TXshCell cell = xsh->getCell(frame, col);
   if (cell.isEmpty() || cell.getFrameId().isStopFrame()) return QPixmap();
   int type = cell.m_level->getType();
@@ -418,20 +439,59 @@ QPixmap LayerList::getPicture(TXsheet *xsh, int col, int frame) const {
                                             cell.getFrameId(), false);
 }
 
+// The drawing of the layer, or the ones of the folder put together
+void drawLayerPicture(QPainter &p, const QRect &rect, int col) {
+  TXsheet *xsh       = currentXsheet();
+  const int frame    = TApp::instance()->getCurrentFrame()->getFrame();
+  TXshColumn *column = xsh->getColumn(col);
+  if (!column) return;
+  drawPicture(p, rect, QPixmap());
+  p.save();
+  p.setCompositionMode(QPainter::CompositionMode_Multiply);
+  std::vector<int> cols(1, col);
+  if (TXshFolderColumn *folder = column->getFolderColumn()) {
+    cols.clear();
+    for (int c = col - 1; c >= 0; c--) {
+      TXshColumn *layer = xsh->getColumn(c);
+      if (!layer ||
+          !layer->isContainedInFolder(folder->getFolderColumnFolderId()))
+        break;
+      if (!layer->getFolderColumn() && layer->isCamstandVisible())
+        cols.insert(cols.begin(), c);
+    }
+  }
+  for (int c : cols) {
+    const QPixmap picture = cellPicture(xsh, c, frame);
+    if (picture.isNull()) continue;
+    QPixmap scaled = picture.scaled(rect.size(), Qt::KeepAspectRatio,
+                                    Qt::SmoothTransformation);
+    scaled.setDevicePixelRatio(1.0);
+    QRect target(QPoint(), scaled.size());
+    target.moveCenter(rect.center());
+    p.drawPixmap(target.topLeft(), scaled);
+  }
+  p.restore();
+}
+
+QPixmap LayerList::getPicture(TXsheet *xsh, int col, int frame) const {
+  return cellPicture(xsh, col, frame);
+}
+
 //-----------------------------------------------------------------------------
 
 void LayerList::paintEvent(QPaintEvent *) {
   QPainter p(this);
-  const QColor ink = inkColor(), paper = paperColor();
-  p.fillRect(rect(), paper);
+  const AtritoLook &look = atritoLook();
+  const QColor ink       = look.ink;
+  p.fillRect(rect(), look.well);
   TXsheet *xsh = currentXsheet();
   if (!xsh) return;
 
   const int currentCol =
       TApp::instance()->getCurrentColumn()->getColumnIndex();
   const int frame = TApp::instance()->getCurrentFrame()->getFrame();
-  const QFont font = Atrito::textFont(14), smallFont = Atrito::textFont(12);
-  QFont boldFont = font;
+  const QFont font = Atrito::textFont(14), smallFont = Atrito::textFont(13);
+  QFont boldFont = Atrito::textFont(15);
   boldFont.setBold(true);
 
   if (m_rows.empty()) {
@@ -443,67 +503,41 @@ void LayerList::paintEvent(QPaintEvent *) {
     return;
   }
 
-  // The boxes of the folders, the outer ones first
-  for (const Row &row : m_rows) {
-    if (row.m_kind != FolderRow) continue;
-    const QRect box = row.m_box;
-    p.fillRect(QRect(box.left(), box.top() - TabHeight, 60, TabHeight), ink);
-    p.fillRect(box, ink);
-    p.fillRect(box.adjusted(2, 2, -2, -2), paper);
-    if (!row.m_spine.isEmpty()) {
-      p.fillRect(row.m_spine, QBrush(ink, Qt::Dense4Pattern));
-      p.fillRect(QRect(box.left(), row.m_spine.top() - 2, box.width(), 2), ink);
-      p.fillRect(QRect(row.m_spine.right() + 1, row.m_spine.top(), 2,
-                       row.m_spine.height()),
-                 ink);
-    }
-  }
-
   for (int i = 0; i < (int)m_rows.size(); i++) {
     const Row &row = m_rows[i];
     const QRect r  = row.m_rect;
 
     if (row.m_kind == AddRow) {
-      p.fillRect(QRect(r.left(), r.top(), r.width(), 2), ink);
-      p.setPen(ink);
-      p.setFont(boldFont);
-      p.drawText(r.adjusted(12, 0, -4, 0), Qt::AlignVCenter | Qt::AlignLeft,
+      p.setPen(look.note);
+      p.setFont(smallFont);
+      p.drawText(r.adjusted(48, 0, -4, 0), Qt::AlignVCenter | Qt::AlignLeft,
                  tr("+ Nova camada"));
       continue;
     }
 
     TXshColumn *column  = xsh->getColumn(row.m_col);
     const bool selected = row.m_col == currentCol;
-    const QColor fg = selected ? paper : ink, bg = selected ? ink : paper;
+    const QColor fg     = selected ? QColor(Qt::white) : ink;
 
+    if (selected) {
+      const QRect line(2, r.top(), width() - 3, r.height());
+      p.fillRect(line, Qt::black);
+      p.fillRect(line.adjusted(0, 1, 0, -1), look.active);
+    }
     if (row.m_kind == FolderRow) {
-      if (selected) p.fillRect(r, bg);
-      // arrow
+      if (!selected) {
+        p.fillRect(r, look.line);
+        p.fillRect(r.adjusted(0, 0, 0, -1), look.light);
+        p.fillRect(r.adjusted(1, 1, 0, -1), look.body);
+      }
       const QRect arrow = arrowRect(row);
-      p.fillRect(arrow, fg);
-      const QPointF o = QRectF(arrow).center();
-      QPolygonF triangle;
-      if (column->getFolderColumn()->isExpanded())
-        triangle << o + QPointF(-5, -3) << o + QPointF(5, -3)
-                 << o + QPointF(0, 4);
-      else
-        triangle << o + QPointF(-3, -5) << o + QPointF(-3, 5)
-                 << o + QPointF(4, 0);
-      p.save();
-      p.setRenderHint(QPainter::Antialiasing);
-      p.setPen(Qt::NoPen);
-      p.setBrush(bg);
-      p.drawPolygon(triangle);
-      p.restore();
+      Atrito::drawArrow(p, arrow.center(),
+                        column->getFolderColumn()->isExpanded(), fg);
+      if (selected) Atrito::drawLamp(p, QPoint(r.left() + 6, r.top() + 7));
 
-      // pile of pictures, with the layers put together
-      const QSize size(36, 24);
-      for (int k = 2; k > 0; k--)
-        drawPicture(p,
-                    QRect(r.left() + 40 + k * 4, r.top() + 14 - k * 4,
-                          size.width(), size.height()),
-                    QPixmap());
-      const QRect pictureRect(QPoint(r.left() + 40, r.top() + 14), size);
+      // the layers put together
+      const QSize size(40, 29);
+      const QRect pictureRect(QPoint(r.left() + 28, r.top() + 7), size);
       drawPicture(p, pictureRect, QPixmap());
       p.setCompositionMode(QPainter::CompositionMode_Multiply);
       int count = 0;
@@ -536,8 +570,10 @@ void LayerList::paintEvent(QPaintEvent *) {
                  Qt::AlignLeft | Qt::AlignVCenter,
                  count == 1 ? tr("1 camada") : tr("%1 camadas").arg(count));
     } else {
-      p.fillRect(r, bg);
-      drawPicture(p, QRect(r.left() + 36, r.top() + 5, 32, r.height() - 10),
+      if (selected)
+        Atrito::drawLamp(
+            p, QPoint(r.left() < Indent ? 5 : r.left() - 8, r.center().y()));
+      drawPicture(p, QRect(r.left() + 9, r.top() + 5, 30, 21),
                   getPicture(xsh, row.m_col, frame));
       const QRect name   = nameRect(row);
       const QString type = layerType(xsh, row.m_col);
@@ -559,6 +595,11 @@ void LayerList::paintEvent(QPaintEvent *) {
     p.setOpacity(hidden ? 0.4 : 1.0);
     if (!column->getPegbarColumn())
       drawEye(p, eyeRect(row), fg, column->isCamstandVisible(false));
+    // the open lock only shows up under the mouse
+    if (!column->isLocked() && i != m_hoverRow) {
+      p.setOpacity(1.0);
+      continue;
+    }
     p.setOpacity(column->isLocked() && !column->isLocked(false) ? 0.4 : 1.0);
     drawLock(p, lockRect(row), fg, column->isLocked());
     p.setOpacity(1.0);
@@ -568,15 +609,16 @@ void LayerList::paintEvent(QPaintEvent *) {
   if (m_dragging && m_dropRow >= 0) {
     const Row &row = m_rows[m_dropRow];
     if (m_dropPlace == 2) {
-      p.setPen(QPen(QColor(0x00, 0x2b, 0xff), 4));
-      p.drawRect(row.m_rect.adjusted(2, 2, -3, -3));
+      Atrito::drawFrame(p, row.m_rect.adjusted(2, 2, -2, -2), Qt::black);
+      Atrito::drawFrame(p, row.m_rect.adjusted(4, 4, -4, -4), Atrito::Yellow);
     } else {
       const QRect r =
           m_dropPlace == 1 && row.m_kind == FolderRow ? row.m_box : row.m_rect;
-      p.fillRect(QRect(r.left(),
+      const QRect mark(r.left(),
                        (m_dropPlace == 0 ? r.top() : r.bottom() + 1) - 2,
-                       r.width(), 4),
-                 QColor(0x00, 0x2b, 0xff));
+                       r.width(), 4);
+      p.fillRect(mark.adjusted(0, -1, 0, 1), Qt::black);
+      p.fillRect(mark, Atrito::Yellow);
     }
   }
 }
@@ -659,7 +701,17 @@ void LayerList::mousePressEvent(QMouseEvent *e) {
 
 //-----------------------------------------------------------------------------
 
+void LayerList::leaveEvent(QEvent *) {
+  m_hoverRow = -1;
+  update();
+}
+
 void LayerList::mouseMoveEvent(QMouseEvent *e) {
+  const int hover = rowAt(e->pos());
+  if (hover != m_hoverRow) {
+    m_hoverRow = hover;
+    update();
+  }
   if (m_pressedRow < 0 || m_pressedRow >= (int)m_rows.size() ||
       !(e->buttons() & Qt::LeftButton))
     return;
@@ -891,12 +943,25 @@ bool LayerList::event(QEvent *e) {
 // LayersPane
 //-----------------------------------------------------------------------------
 
+namespace {
+class WellFrame final : public QWidget {
+public:
+  WellFrame(QWidget *parent) : QWidget(parent) {}
+
+protected:
+  void paintEvent(QPaintEvent *) override {
+    QPainter p(this);
+    Atrito::drawWell(p, rect());
+  }
+};
+}  // namespace
+
 LayersPane::LayersPane(QWidget *parent) : QFrame(parent), m_oldOpacity(-1) {
   setObjectName("LayersPane");
 
   QHBoxLayout *newLay = new QHBoxLayout;
   newLay->setContentsMargins(Margin, Margin, Margin, Margin);
-  newLay->setSpacing(6);
+  newLay->setSpacing(4);
   auto addButton = [&](const QString &text, const char *id) {
     AtritoButton *button = AtritoButton::forCommand(id, text, this);
     newLay->addWidget(button, 1);
@@ -922,9 +987,9 @@ LayersPane::LayersPane(QWidget *parent) : QFrame(parent), m_oldOpacity(-1) {
   m_opacityField->setRange(0, 100);
   m_opacityField->setFont(Atrito::textFont(14));
   m_opacityField->setButtonSymbols(QAbstractSpinBox::NoButtons);
-  m_opacityField->setObjectName("AtritoField");
+  m_opacityField->setObjectName("AtritoValue");
   m_opacityField->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
-  m_opacityField->setFixedSize(46, 25);
+  m_opacityField->setFixedSize(46, 22);
   m_looseButton = new AtritoButton(tr("Tempo solto"), m_options);
   m_looseButton->setCheckable(true);
   m_clipButton = new AtritoButton(tr("Recortar"), m_options);
@@ -937,32 +1002,37 @@ LayersPane::LayersPane(QWidget *parent) : QFrame(parent), m_oldOpacity(-1) {
 
   QHBoxLayout *opacityLay = new QHBoxLayout;
   opacityLay->setSpacing(6);
-  opacityLay->addWidget(m_opacitySlider, 1);
+  opacityLay->addWidget(m_opacityLabel, 1);
   opacityLay->addWidget(m_opacityField);
+  m_opacityLabel->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
   QHBoxLayout *buttonsLay = new QHBoxLayout;
-  buttonsLay->setSpacing(6);
+  buttonsLay->setSpacing(4);
   buttonsLay->addWidget(m_looseButton, 1);
   buttonsLay->addWidget(m_clipButton, 1);
   QVBoxLayout *optionsLay = new QVBoxLayout(m_options);
-  optionsLay->setContentsMargins(Margin, 6, Margin, Margin);
-  optionsLay->setSpacing(6);
-  optionsLay->addWidget(m_opacityLabel);
+  optionsLay->setContentsMargins(Margin, 8, Margin, Margin);
+  optionsLay->setSpacing(4);
   optionsLay->addLayout(opacityLay);
+  optionsLay->addWidget(m_opacitySlider);
+  optionsLay->addSpacing(4);
+  m_blendButton = new AtritoChoice(QString(), m_options);
+  m_blendButton->setToolTip(
+      tr("Como a camada se mistura com o que está embaixo"));
+  optionsLay->addWidget(m_blendButton);
   optionsLay->addLayout(buttonsLay);
 
-  auto makeLine = [&]() {
-    QFrame *line = new QFrame(this);
-    line->setObjectName("LayersLine");
-    line->setFixedHeight(2);
-    return line;
-  };
+  WellFrame *well       = new WellFrame(this);
+  QVBoxLayout *wellLay = new QVBoxLayout(well);
+  wellLay->setContentsMargins(0, 2, 1, 1);
+  wellLay->addWidget(m_scrollArea);
   QVBoxLayout *lay = new QVBoxLayout(this);
   lay->setContentsMargins(0, 0, 0, 0);
   lay->setSpacing(0);
   lay->addLayout(newLay);
-  lay->addWidget(makeLine());
-  lay->addWidget(m_scrollArea, 1);
-  lay->addWidget(makeLine());
+  QHBoxLayout *wellLine = new QHBoxLayout;
+  wellLine->setContentsMargins(Margin, 0, Margin, 0);
+  wellLine->addWidget(well);
+  lay->addLayout(wellLine, 1);
   lay->addWidget(m_options);
 
   connect(m_opacitySlider, SIGNAL(sliderPressed()), SLOT(onOpacityPressed()));
@@ -973,6 +1043,7 @@ LayersPane::LayersPane(QWidget *parent) : QFrame(parent), m_oldOpacity(-1) {
           CommandManager::instance()->getAction(MI_ToggleLooseLayer),
           SLOT(trigger()));
   connect(m_clipButton, SIGNAL(clicked()), SLOT(onClipClicked()));
+  connect(m_blendButton, SIGNAL(clicked()), SLOT(onBlendClicked()));
 }
 
 //-----------------------------------------------------------------------------
@@ -1057,6 +1128,12 @@ void LayersPane::refresh() {
       isLevel &&
       AnimationFolder::isLoose(currentXsheet(), column->getIndex()));
   m_clipButton->setEnabled(isLevel);
+  m_blendButton->setEnabled(isLevel);
+  for (const auto &blend : BlendModes)
+    if (blend.m_mode ==
+        (isLevel ? column->getBlendMode() : TXshColumn::NormalBlend))
+      m_blendButton->setText(tr("Mistura: %1").arg(tr(blend.m_name)));
+  m_blendButton->update();
   m_clipButton->setChecked(isLevel && column->isAlphaLocked());
 }
 
@@ -1090,6 +1167,32 @@ void LayersPane::onOpacityTyped() {
   m_opacityField->clearFocus();
   setOpacity(m_opacityField->value());
 }
+
+void LayersPane::onBlendClicked() {
+  TXshColumn *column = currentColumn();
+  if (!column) return;
+  QMenu menu(m_blendButton);
+  for (const auto &blend : BlendModes) {
+    const QString help = blend.m_help[0] ? " (" + tr(blend.m_help) + ")" : "";
+    QAction *action    = menu.addAction(tr(blend.m_name) + help);
+    action->setData((int)blend.m_mode);
+    action->setCheckable(true);
+    action->setChecked(column->getBlendMode() == blend.m_mode);
+  }
+  menu.setMinimumWidth(m_blendButton->width());
+  QAction *action =
+      menu.exec(m_blendButton->mapToGlobal(QPoint(0, m_blendButton->height())));
+  if (!action) return;
+  const TXshColumn::BlendMode mode =
+      (TXshColumn::BlendMode)action->data().toInt();
+  if (mode == column->getBlendMode()) return;
+  LayerBlendUndo *undo =
+      new LayerBlendUndo(column->getIndex(), column->getBlendMode(), mode);
+  undo->redo();
+  TUndoManager::manager()->add(undo);
+}
+
+//-----------------------------------------------------------------------------
 
 void LayersPane::onClipClicked() {
   TXshColumn *column = currentColumn();

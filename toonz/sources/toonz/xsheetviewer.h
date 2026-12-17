@@ -186,6 +186,8 @@ protected:
 
 class TimelineBar;
 
+class CameraLane;
+
 class XsheetViewer final : public QFrame, public SaveLoadQSettings {
   Q_OBJECT
 
@@ -678,6 +680,7 @@ class XsheetViewer final : public QFrame, public SaveLoadQSettings {
   // Atrito Studio
   TimelineBar *m_timelineBar;
   QWidget *m_timelineCorner, *m_timelineFoot;
+  CameraLane *m_cameraLane;
   bool m_rowLayers;  // the positions in the row of a folder are its layer's
   int m_lockedLayer;
 
@@ -792,6 +795,11 @@ public:
 
   int colToTimelineLayerAxis(int layer) const;
 
+  //! For the row of the camera
+  int getTimelineHeaderWidth() const;
+  int getTimelineScroll() const;
+  //! How much taller than a layer the row is
+  int getRowExtra(int col) const;
   int columnToLayerAxis(int layer) const;
   int rowToFrameAxis(int frame) const;
 

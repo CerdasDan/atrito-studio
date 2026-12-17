@@ -463,6 +463,91 @@ namespace {
 QThreadStorage<std::vector<char> *> threadBuffers;
 }
 
+
+namespace {
+
+// How a premultiplied image goes over what is already drawn, which is opaque
+void setBlendFunc(int mode) {
+  if (mode == TXshColumn::MultiplyBlend)
+    glBlendFunc(GL_DST_COLOR, GL_ONE_MINUS_SRC_ALPHA);
+  else if (mode == TXshColumn::ScreenBlend)
+    glBlendFunc(GL_ONE_MINUS_DST_COLOR, GL_ONE);
+  else if (mode == TXshColumn::AddBlend)
+    glBlendFunc(GL_ONE, GL_ONE);
+  else
+    glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+}
+
+}  // namespace
+
+bool RasterPainter::isBlended(const Player &player) const {
+  return player.m_blendMode != 0 && m_maskLevel == 0 &&
+         player.m_onionSkinDistance == c_noOnionSkin && m_vs.m_colorMask == 0;
+}
+
+// The strokes of a layer overlap: they are drawn together over white, or over
+// black, and then that picture is mixed with what was there
+void RasterPainter::drawBlended(TVectorImage *vi, const TVectorRenderData &rd,
+                                int mode) {
+  const TRectD box =
+      (TTranslation(m_dim.lx * 0.5, m_dim.ly * 0.5) * rd.m_aff) * vi->getBBox();
+  TRect rect(tfloor(box.x0) - 2, tfloor(box.y0) - 2, tceil(box.x1) + 2,
+             tceil(box.y1) + 2);
+  rect = rect * TRect(0, 0, m_dim.lx - 1, m_dim.ly - 1);
+  if (rect.isEmpty()) return;
+  const int lx = rect.getLx(), ly = rect.getLy();
+  std::vector<GLubyte> under(lx * ly * 4), layer(lx * ly * 4);
+
+  glPushAttrib(GL_COLOR_BUFFER_BIT | GL_ENABLE_BIT | GL_CURRENT_BIT |
+               GL_PIXEL_MODE_BIT);
+  glPushMatrix();
+  glLoadIdentity();
+  glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
+  glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+  glPixelStorei(GL_PACK_ROW_LENGTH, 0);
+  glPixelStorei(GL_PACK_ALIGNMENT, 4);
+  glDisable(GL_DEPTH_TEST);
+  glDisable(GL_DITHER);
+  // the origin of the matrix may not be the corner of the window
+  GLdouble model[16], projection[16], wx, wy, wz;
+  GLint view[4];
+  glGetDoublev(GL_MODELVIEW_MATRIX, model);
+  glGetDoublev(GL_PROJECTION_MATRIX, projection);
+  glGetIntegerv(GL_VIEWPORT, view);
+  gluProject(rect.x0, rect.y0, 0, model, projection, view, &wx, &wy, &wz);
+  const int x = tround(wx), y = tround(wy);
+  glReadPixels(x, y, lx, ly, GL_RGBA, GL_UNSIGNED_BYTE, under.data());
+  glDisable(GL_BLEND);
+  const GLubyte paper = mode == TXshColumn::MultiplyBlend ? 255 : 0;
+  glColor4ub(paper, paper, paper, 255);
+  glRecti(rect.x0, rect.y0, rect.x1 + 1, rect.y1 + 1);
+  glPopMatrix();
+  glPopAttrib();
+
+  tglDraw(rd, vi);
+
+  glPushAttrib(GL_COLOR_BUFFER_BIT | GL_ENABLE_BIT | GL_CURRENT_BIT |
+               GL_PIXEL_MODE_BIT);
+  glPushMatrix();
+  glLoadIdentity();
+  glDisable(GL_DEPTH_TEST);
+  glDisable(GL_DITHER);
+  glReadPixels(x, y, lx, ly, GL_RGBA, GL_UNSIGNED_BYTE, layer.data());
+  glDisable(GL_BLEND);
+  glRasterPos2d(rect.x0, rect.y0);
+  glDrawPixels(lx, ly, GL_RGBA, GL_UNSIGNED_BYTE, under.data());
+  glEnable(GL_BLEND);
+  if (mode == TXshColumn::MultiplyBlend)
+    glBlendFunc(GL_DST_COLOR, GL_ZERO);
+  else
+    setBlendFunc(mode);
+  glDrawPixels(lx, ly, GL_RGBA, GL_UNSIGNED_BYTE, layer.data());
+  glPopMatrix();
+  glPopAttrib();
+}
+
+//-----------------------------------------------------------------------------
+
 void RasterPainter::flushRasterImages() {
   if (m_nodes.empty()) return;
 
@@ -649,8 +734,8 @@ void RasterPainter::flushRasterImages() {
   glPushAttrib(GL_COLOR_BUFFER_BIT);  // Preserve blending and stuff
 
   glEnable(GL_BLEND);
-  glBlendFunc(GL_ONE,
-              GL_ONE_MINUS_SRC_ALPHA);  // The raster buffer is intended in
+  setBlendFunc(m_nodes.size() == 1 ? m_nodes[0].m_blendMode : 0);
+  // The raster buffer is intended in
   // premultiplied form - thus the GL_ONE on src
   glDisable(GL_DEPTH_TEST);
   glDisable(GL_DITHER);
@@ -1114,6 +1199,8 @@ void RasterPainter::onVectorImage(TVectorImage *vi,
   TStroke *guidedStroke = 0;
   if (m_maskLevel > 0)
     tglDrawMask(rd, vi);
+  else if (isBlended(player))
+    drawBlended(vi, rd, player.m_blendMode);
   else
     tglDraw(rd, vi, &guidedStroke);
 
@@ -1198,12 +1285,14 @@ void RasterPainter::onRasterImage(TRasterImage *ri,
        isSubsheetChainOnColumn0(sl->getScene()->getTopXsheet(), player.m_xsh,
                                 player.m_frame));
 
+  if (isBlended(player)) flushRasterImages();
   m_nodes.push_back(Node(r, 0, alpha, aff, ri->getSavebox(), bbox,
                          player.m_frame, player.m_isCurrentColumn, onionMode,
                          doPremultiply, whiteTransp, ignoreAlpha,
                          player.m_filterColor));
+  if (isBlended(player)) m_nodes.back().m_blendMode = player.m_blendMode;
 
-  if (m_maskLevel > 0) flushRasterImages();
+  if (m_maskLevel > 0 || isBlended(player)) flushRasterImages();
 }
 
 //-----------------------------------------------------------------------------
@@ -1257,11 +1346,13 @@ void RasterPainter::onToonzImage(TToonzImage *ti, const Stage::Player &player) {
   } else if (useOpacity < 255)
     alpha = useOpacity;
 
+  if (isBlended(player)) flushRasterImages();
   m_nodes.push_back(Node(r, ti->getPalette(), alpha, aff, ti->getSavebox(),
                          bbox, player.m_frame, player.m_isCurrentColumn,
                          onionMode, false, false, false, player.m_filterColor));
+  if (isBlended(player)) m_nodes.back().m_blendMode = player.m_blendMode;
 
-  if (m_maskLevel > 0) flushRasterImages();
+  if (m_maskLevel > 0 || isBlended(player)) flushRasterImages();
 }
 
 //**********************************************************************************************
