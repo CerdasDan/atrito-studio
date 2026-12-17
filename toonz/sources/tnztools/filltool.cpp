@@ -83,7 +83,7 @@ TEnv::IntVar FillOnion("InknpaintFillOnion", 0);
 TEnv::IntVar FillSegment("InknpaintFillSegment", 0);
 TEnv::IntVar FillRange("InknpaintFillRange", 0);
 TEnv::IntVar FillOnlySavebox("InknpaintFillOnlySavebox", 0);
-TEnv::IntVar FillReferenced("InknpaintFillReferenced", 0);
+TEnv::IntVar FillReferenced("InknpaintFillByLines", 1);
 
 TEnv::StringVar RasterGapSetting("RasterGapSetting", "Ignore Gaps");
 TEnv::IntVar AutoPaintLines("InknpaintAutoPaintLines", 1);
@@ -1177,6 +1177,8 @@ void doFill(const TImageP &img, const TPointD &pos, FillParameters &params,
         params.m_referenced && !app->getCurrentFrame()->isEditingLevel() && xsh
             ? xsh->getXsheet()
             : 0;
+    params.m_column =
+        xsheet ? app->getCurrentColumn()->getColumnIndex() : -1;
 
     if (params.m_fillType == ALL || params.m_fillType == AREAS) {
       if (isShiftFill) {

@@ -34,6 +34,7 @@ public:
   bool m_referenced;
   TDimension m_imageSize;
   TPoint m_imageOffset;
+  int m_column = -1;  //!< Atrito Studio: the layer, to fill by the lines above
 
   FillParameters()
       : m_styleId(0)
@@ -62,7 +63,8 @@ public:
       , m_fillOnlySavebox(params.m_fillOnlySavebox)
       , m_referenced(params.m_referenced)
       , m_imageSize(params.m_imageSize)
-      , m_imageOffset(params.m_imageOffset) {}
+      , m_imageOffset(params.m_imageOffset)
+      , m_column(params.m_column) {}
 };
 
 //=============================================================================
@@ -72,6 +74,11 @@ class TTileSaverCM32;
 class TTileSaverFullColor;
 
 //=============================================================================
+
+//! Atrito Studio: fills a smart raster by the lines of the layers above, closing
+//! the gaps up to \b gap pixels and going under the lines (atritofill.cpp)
+bool fillByLines(const TRasterCM32P &r, const FillParameters &params,
+                 TTileSaverCM32 *saver, double gap, TXsheet *xsheet, int frame);
 
 DVAPI void outputPixels(const std::string _str, const TRasterCM32P& r);
 

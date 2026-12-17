@@ -183,6 +183,7 @@ set(SOURCES
     convert2tlv.cpp
     dpiscale.cpp
     fill.cpp
+    atritofill.cpp
     fillutil.cpp
     fullcolorpalette.cpp
     fxdag.cpp

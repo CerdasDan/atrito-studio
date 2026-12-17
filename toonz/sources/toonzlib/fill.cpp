@@ -451,6 +451,12 @@ bool fill(const TRasterCM32P &r, const FillParameters &params,
           TTileSaverCM32 *saver, bool fillGaps, bool closeGaps,
           int closeStyleIndex, double autoCloseDistance, TXsheet *xsheet,
           int frameIndex) {
+  if (xsheet && params.m_column >= 0)
+    return fillByLines(
+        r, params, saver,
+        autoCloseDistance < 0.0 ? (double)AutocloseDistance : autoCloseDistance,
+        xsheet, frameIndex);
+
   auto fullColorThreshMatte = [](int matte, int fillDepth) -> int {
     return (matte <= fillDepth) ? matte : 255;
   };

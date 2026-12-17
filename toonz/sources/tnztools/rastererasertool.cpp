@@ -78,7 +78,7 @@ TEnv::StringVar EraseType("InknpaintEraseType", "Normal");
 TEnv::IntVar EraseSelective("InknpaintEraseSelective", 0);
 TEnv::IntVar EraseInvert("InknpaintEraseInvert", 0);
 TEnv::IntVar EraseRange("InknpaintEraseRange", 0);
-TEnv::StringVar EraseColorType("InknpaintEraseColorType", "Lines");
+TEnv::StringVar EraseColorType("InknpaintEraseKind", "Lines & Areas");
 TEnv::DoubleVar EraseHardness("EraseHardness", 100);
 TEnv::IntVar ErasePencil("InknpaintErasePencil", 0);
 TEnv::IntVar EraseOnlySavebox("InknpaintEraseOnlySavebox", 0);

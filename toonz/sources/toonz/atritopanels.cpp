@@ -58,6 +58,8 @@
 #include <QPainter>
 #include <QPushButton>
 #include <QScrollArea>
+#include <QColorDialog>
+#include <QMainWindow>
 #include <QSettings>
 #include <QVBoxLayout>
 
@@ -120,6 +122,19 @@ QString plainName(TProperty *property) {
       {"ModifierSize", QObject::tr("Tamanho")},
       {"ModifierOpacity", QObject::tr("Opacidade")},
       {"ModifierEraser", QObject::tr("Apagar")},
+      {"Refer Visible", QObject::tr("Seguir as linhas das camadas de cima")},
+      {"Distance:", QObject::tr("Fechar frestas até (pixels)")},
+      {"Selective", QObject::tr("Só na cor escolhida")},
+      {"Pressure", QObject::tr("Tamanho pela pressão da caneta")},
+      {"Size:", QObject::tr("Tamanho")},
+      {"Opacity:", QObject::tr("Opacidade")},
+      {"Invert", QObject::tr("Inverter: apagar o lado de fora")},
+      {"Pencil Mode", QObject::tr("Borda dura, sem suavizar")},
+      {"Frame Range:", QObject::tr("Vários quadros")},
+      {"Savebox", QObject::tr("Só na área já desenhada")},
+      {"Autopaint Lines", QObject::tr("Pintar também as linhas automáticas")},
+      {"Fill Depth", QObject::tr("Até onde entra na linha")},
+      {"Segment", QObject::tr("Só um trecho da linha")},
   };
   const QString id = QString::fromStdString(property->getName());
   if (names.contains(id)) return names.value(id);
@@ -946,13 +961,33 @@ void BrushPane::build() {
     if (m_myPaint) addProperty(fit, property("ModifierEraser"));
     line();
   } else {
+    // what is used all the time first, the rest in a section
+    static const QHash<QString, QStringList> usual = {
+        {T_Fill, {"Refer Visible", "Distance:", "Mode:", "Type:"}},
+        {T_Eraser,
+         {"Size:", "Opacity:", "Hardness:", "Pressure", "Mode:", "Type:"}}};
+    const QStringList first =
+        usual.value(QString::fromStdString(m_tool->getName()));
     QVBoxLayout *layout = box(14);
-    for (int i = 0; i < group->getPropertyCount(); i++)
-      addProperty(layout, group->getProperty(i));
+    std::vector<TProperty *> others;
+    for (const QString &name : first)
+      if (TProperty *p = property(name.toStdString().c_str()))
+        addProperty(layout, p);
+    auto sort = [&](TPropertyGroup *from) {
+      for (int i = 0; i < from->getPropertyCount(); i++) {
+        TProperty *p = from->getProperty(i);
+        if (!first.contains(QString::fromStdString(p->getName())))
+          others.push_back(p);
+      }
+    };
+    sort(group);
     if (TPropertyGroup *second = m_tool->getProperties(1))
-      if (second != group)
-        for (int i = 0; i < second->getPropertyCount(); i++)
-          addProperty(layout, second->getProperty(i));
+      if (second != group) sort(second);
+    QVBoxLayout *rest = layout;
+    if (!first.isEmpty() && !others.empty()) {
+      rest = section(tr("Mais ajustes"));
+    }
+    for (TProperty *p : others) addProperty(rest, p);
     line();
   }
   main->addStretch(1);
@@ -1384,6 +1419,19 @@ ViewerBar::ViewerBar(QWidget *parent, SceneViewer *viewer)
             menu.exec(onion->mapToGlobal(pos));
           });
   layout->addWidget(onion);
+  // the same menu, in sight
+  AtritoButton *onionMenu = new AtritoButton(QString(QChar(0x25be)), this);
+  onionMenu->setFixedWidth(26);
+  onionMenu->setToolTip(
+      tr("Ajustar o papel-cebola: quantos desenhos, força e cores"));
+  connect(onionMenu, &QAbstractButton::clicked, this, [onionMenu]() {
+    QMenu menu(onionMenu);
+    fillOnionMenu(&menu);
+    menu.exec(onionMenu->mapToGlobal(QPoint(0, 0)) -
+              QPoint(0, menu.sizeHint().height()));
+  });
+  layout->addSpacing(-8);
+  layout->addWidget(onionMenu);
   AtritoButton *lightTable =
       AtritoButton::forCommand(MI_ToggleLightTable, tr("Clarear outras"), this);
   lightTable->setHelp(tr("Deixa as outras camadas claras, para destacar a que "
@@ -1461,6 +1509,45 @@ void ViewerBar::fillOnionMenu(QMenu *menu) {
       });
     }
   }
+  auto refreshViews = [handle]() {
+    handle->notifyOnionSkinMaskChanged();
+    TApp::instance()->getCurrentLevel()->notifyLevelViewChange();
+  };
+  Preferences *preferences = Preferences::instance();
+  // the thickness of the paper: the thicker, the fainter
+  const int thickness = preferences->getIntValue(onionPaperThickness);
+  QMenu *strength     = menu->addMenu(tr("Força"));
+  const std::pair<QString, int> strengths[] = {
+      {tr("Bem fraca"), 85}, {tr("Fraca"), 70}, {tr("Média"), 50},
+      {tr("Forte"), 25},     {tr("Bem forte"), 5}};
+  for (const std::pair<QString, int> &item : strengths) {
+    QAction *action = strength->addAction(item.first);
+    action->setCheckable(true);
+    action->setChecked(std::abs(thickness - item.second) <= 7);
+    const int value = item.second;
+    connect(action, &QAction::triggered, handle, [=]() {
+      preferences->setValue(onionPaperThickness, value);
+      refreshViews();
+    });
+  }
+  for (PreferencesItemId id : {backOnionColor, frontOnionColor}) {
+    QAction *action = menu->addAction(id == backOnionColor
+                                          ? tr("Cor dos anteriores...")
+                                          : tr("Cor dos próximos..."));
+    QPixmap swatch(16, 16);
+    const TPixel32 value = preferences->getColorValue(id);
+    const QColor current(value.r, value.g, value.b);
+    swatch.fill(current);
+    action->setIcon(QIcon(swatch));
+    connect(action, &QAction::triggered, handle, [=]() {
+      const QColor color = QColorDialog::getColor(
+          current, TApp::instance()->getMainWindow());
+      if (!color.isValid()) return;
+      preferences->setValue(id, color);
+      refreshViews();
+    });
+  }
+  menu->addSeparator();
   QAction *all = menu->addAction(tr("Em todas as camadas"));
   all->setCheckable(true);
   all->setChecked(mask.isWholeScene());
