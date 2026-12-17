@@ -466,6 +466,13 @@ QThreadStorage<std::vector<char> *> threadBuffers;
 
 namespace {
 
+// Atrito Studio: a drawing of another frame. With the onion skin on, the current
+// one has distance 0, and it keeps its own opacity and blending
+bool isGhost(const Stage::Player &player) {
+  return player.m_onionSkinDistance != c_noOnionSkin &&
+         player.m_onionSkinDistance != 0;
+}
+
 // How a premultiplied image goes over what is already drawn, which is opaque
 void setBlendFunc(int mode) {
   if (mode == TXshColumn::MultiplyBlend)
@@ -482,7 +489,7 @@ void setBlendFunc(int mode) {
 
 bool RasterPainter::isBlended(const Player &player) const {
   return player.m_blendMode != 0 && m_maskLevel == 0 &&
-         player.m_onionSkinDistance == c_noOnionSkin && m_vs.m_colorMask == 0;
+         !isGhost(player) && m_vs.m_colorMask == 0;
 }
 
 // The strokes of a layer overlap: they are drawn together over white, or over
@@ -1072,7 +1079,7 @@ void RasterPainter::onVectorImage(TVectorImage *vi,
   if (player.m_isLightTableEnabled && !player.m_isCurrentColumn)
     useOpacity *= 0.30;
 
-  if (player.m_onionSkinDistance != c_noOnionSkin) {
+  if (isGhost(player)) {
     TPixel32 frontOnionColor, backOnionColor;
 
     if (player.m_onionSkinDistance != 0 &&
@@ -1241,7 +1248,7 @@ void RasterPainter::onRasterImage(TRasterImage *ri,
 
   int alpha                 = 255;
   Node::OnionMode onionMode = Node::eOnionSkinNone;
-  if (player.m_onionSkinDistance != c_noOnionSkin) {
+  if (isGhost(player)) {
     // GetOnionSkinFade va bene per il vettoriale mentre il raster funziona al
     // contrario
     // 1 opaco -> 0 completamente trasparente
@@ -1316,7 +1323,7 @@ void RasterPainter::onToonzImage(TToonzImage *ti, const Stage::Player &player) {
 
   int alpha                 = 255;
   Node::OnionMode onionMode = Node::eOnionSkinNone;
-  if (player.m_onionSkinDistance != c_noOnionSkin) {
+  if (isGhost(player)) {
     // GetOnionSkinFade is good for the vector while the raster works at the
     //    Opposite 1 opaque -> 0 completely transparent
     //    I therefore reverse the result of the function by being attentive to
