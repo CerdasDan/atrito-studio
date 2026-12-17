@@ -268,8 +268,16 @@ BluredBrush::~BluredBrush() {}
 
 //----------------------------------------------------------------------------------
 
-void BluredBrush::addPoint(const TThickPoint &p, double opacity, bool symmFlip,
-                           double symmFlipRotate) {
+// Atrito Studio: the bristles go along the stroke, whatever its direction
+static bool followsStroke(const BrushTipData *tip) {
+  return tip && tip->m_path.getName() == "Cerdas";
+}
+
+void BluredBrush::addPoint(const TThickPoint &point, double opacity,
+                           bool symmFlip, double symmFlipRotate) {
+  TThickPoint p = point;
+  // there is no direction yet: only a small mark
+  if (followsStroke(m_brushTip)) p.thick *= 0.35;
   double radius      = p.thick * 0.5;
   double brushRadius = m_size * 0.5;
 
@@ -377,6 +385,14 @@ void BluredBrush::addArc(const TThickPoint &pa, const TThickPoint &pb,
       transform.translate(rect.center().x(), rect.center().y());
       double rotate =
           (m_brushTipRotation + pb.rotation) * (symmFlip ? -1.0 : 1.0);
+      if (followsStroke(m_brushTip)) {
+        // each brush of a symmetry has its own direction
+        TPointD speed = q.getSpeed(t);
+        if (norm(speed) < 1e-6) speed = pc - pa;
+        rotate         = std::atan2(speed.y, speed.x) * M_180_PI +
+                 m_brushTipRotation;
+        symmFlipRotate = 0;
+      }
       transform.rotate(rotate + symmFlipRotate)
           .scale((symmFlip ? -1.0 : 1.0), -1.0);
       transform.translate(-rect.center().x(), -rect.center().y());
@@ -620,6 +636,7 @@ TRect BluredBrush::getBoundFromPoints(
   assert(points.size() <= 3);
   TThickPoint p = points[0];
   double radius = p.thick * 0.5;
+  const double any = followsStroke(m_brushTip) ? 1.42 : 1;  // turned
   TRectD bbox;
 
   if (m_brushTip) {
@@ -628,7 +645,7 @@ TRect BluredBrush::getBoundFromPoints(
     QTransform transform;
     transform.rotate(m_brushTipRotation + p.rotation);
     QRect rect = transform.mapRect(QRect(0, 0, p.thick, p.thick));
-    radius     = std::max(rect.width(), rect.height()) * 0.5;
+    radius     = std::max(rect.width(), rect.height()) * 0.5 * any;
   }
   TRectD rectD(p - TPointD(radius, radius), p + TPointD(radius, radius));
   int i;
@@ -639,7 +656,7 @@ TRect BluredBrush::getBoundFromPoints(
       QTransform transform;
       transform.rotate(m_brushTipRotation + p.rotation);
       QRect rect = transform.mapRect(QRect(0, 0, p.thick, p.thick));
-      radius     = std::max(rect.width(), rect.height()) * 0.5;
+      radius     = std::max(rect.width(), rect.height()) * 0.5 * any;
     }
     rectD = rectD + TRectD(p - TPointD(radius, radius) -
                                TPointD(m_brushTipScatter, m_brushTipScatter),

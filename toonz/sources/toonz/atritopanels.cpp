@@ -1250,7 +1250,7 @@ void BrushPane::installBrushes() {
   const Brush brushes[] = {{"Nanquim", 1, 5, 12, 100},
                            {"Lapis", 1, 2, 4, 70},
                            {"Marcador", 12, 14, 8, 100},
-                           {"Pincel seco", 8, 14, 8, 100}};
+                           {"Pincel seco", 16, 30, 8, 100}};
   for (const char *file :
        {"brush_smartraster.txt", "brush_raster.txt", "brush_vector.txt"}) {
     const TFilePath path = ToonzFolder::getMyModuleDir() + file;
@@ -1953,7 +1953,7 @@ void BrushPane::build() {
                                 .value(key, id == "Nanquim"    ? 5.0
                                             : id == "Lapis"    ? 2.0
                                             : id == "Marcador" ? 14.0
-                                            : id == "Pincel seco" ? 14.0
+                                            : id == "Pincel seco" ? 30.0
                                                                : 4.0)
                                 .toDouble();
         const int number = inFirst && first.size() < 3 ? first.size() + 1 : 0;
