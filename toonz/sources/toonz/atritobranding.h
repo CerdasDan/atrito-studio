@@ -20,7 +20,7 @@
 namespace Atrito {
 
 inline QString appName() { return QStringLiteral("Atrito Studio"); }
-inline QString appVersion() { return QStringLiteral("0.7.2"); }
+inline QString appVersion() { return QStringLiteral("0.7.3"); }
 inline QString fullName() { return appName() + " " + appVersion(); }
 
 // Boldonse for titles, Aleo for running text

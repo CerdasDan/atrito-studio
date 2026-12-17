@@ -145,6 +145,10 @@ const TXshCell &TXshCellColumn::getCell(int row, bool implicitLookup,
       }
     }
 
+    // Atrito Studio: blanks between two drawings are holds, but a layer ends
+    // where its cells end, whatever the length of the others
+    if (pastEnd && getColumnType() == ColumnType::eLevelType) return emptyCell;
+
     if (implicitEnabled) {
       for (; r >= 0; r--) {
         if (m_cells[r].isEmpty()) continue;
@@ -266,7 +270,8 @@ void TXshCellColumn::getCells(int row, int rowCount, TXshCell cells[],
     }
 
     TXshCell cell = m_cells[cellCount - 1];
-    if (implicitLookup && !cell.getFrameId().isStopFrame())
+    if (implicitLookup && getColumnType() != ColumnType::eLevelType &&
+        !cell.getFrameId().isStopFrame())
       *dstCell++ = cell;
     else
       *dstCell++ = emptyCell;

@@ -1545,9 +1545,9 @@ TFxTimeRegion TLevelColumnFx::getTimeRegion() const {
       m_levelColumn->getCell(last - 1).getFrameId().isStopFrame() &&
       !m_levelColumn->isInLoopRange(last - 1);
 
-  // For implicit hold, if the last frame is not a stopframe or the stopframe is
-  // in a loop, it's held indefinitely
-  if (Preferences::instance()->isImplicitHoldEnabled() && !isLastAStopFrame)
+  // Atrito Studio: a layer ends where its cells end; only a loop goes on
+  if (Preferences::instance()->isImplicitHoldEnabled() && !isLastAStopFrame &&
+      m_levelColumn->hasLoops())
     return TFxTimeRegion(0, (std::numeric_limits<double>::max)());
 
   if (isLastAStopFrame) last--;

@@ -1050,10 +1050,17 @@ TXshLevel *loadLevel(ToonzScene *scene,
       scene->getXsheet()->exposeLevel(row0, col0, xl, fIds, xFrom, xTo, step,
                                       inc, frameCount, doesFileActuallyExist);
 
-      if (frameCount > 0)
-        undo->setCells(scene->getXsheet(), row0, col0, frameCount);
-      else
-        undo->setCells(scene->getXsheet(), row0, col0, xl->getFrameCount());
+      int exposedCount = frameCount > 0 ? frameCount : xl->getFrameCount();
+      // Atrito Studio: a picture lasts as long as the scene
+      TXshColumn *exposed = scene->getXsheet()->getColumn(col0);
+      if (xl->getFrameCount() <= 1 && exposedCount <= 1 && exposed &&
+          exposed->getLevelColumn() && exposed->getMaxFrame() == row0) {
+        const TXshCell picture = scene->getXsheet()->getCell(row0, col0);
+        for (int r = row0 + 1; r < scene->getXsheet()->getFrameCount(); r++)
+          scene->getXsheet()->setCell(r, col0, picture);
+        exposedCount = exposed->getMaxFrame() - row0 + 1;
+      }
+      undo->setCells(scene->getXsheet(), row0, col0, exposedCount);
       undo->setColumnInserted(columnInserted);
 
       wasColumnEmpty = columnInserted;

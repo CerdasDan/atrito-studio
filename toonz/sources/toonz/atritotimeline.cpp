@@ -186,6 +186,16 @@ XsheetGUI::CellArea::DrawingEdge XsheetGUI::CellArea::drawingEdgeAt(
     last = cell.frame() - 1;
   else if (line + width - pos.x() <= before)
     last = cell.frame();
+  // a drawing held for several frames leaves more room for the handle
+  if (last < 0 && cell.frame() > 0 &&
+      line + width - pos.x() <= std::min(18, width) &&
+      isDrawing(xsh->getCell(cell.frame(), col)) &&
+      xsh->getCell(cell.frame() - 1, col) == xsh->getCell(cell.frame(), col))
+    last = cell.frame();
+  // and so does the blank after the last one
+  if (last < 0 && cell.frame() > 0 && pos.x() - line < std::min(12, width) &&
+      xsh->getCell(cell.frame(), col).isEmpty())
+    last = cell.frame() - 1;
   if (last < 0 || last >= xsh->getFrameCount()) return edge;
 
   const TXshCell drawing = xsh->getCell(last, col);

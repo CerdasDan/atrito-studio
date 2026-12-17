@@ -4197,13 +4197,9 @@ void CellArea::mousePressEvent(QMouseEvent *event) {
                                  : DrawingEdge();
     if (edge.isValid()) {
       m_viewer->getKeyframeSelection()->selectNone();
-      // the cells already selected together keep being resized together
-      int s0, sc0, s1, sc1;
-      m_viewer->getCellSelection()->getSelectedCells(s0, sc0, s1, sc1);
-      if (s1 != edge.m_r1 || edge.m_col < sc0 || edge.m_col > sc1 ||
-          m_viewer->getCellSelection()->isEmpty())
-        m_viewer->getCellSelection()->selectCells(edge.m_r0, edge.m_col,
-                                                  edge.m_r1, edge.m_col);
+      // always this drawing, all of it, whatever was selected
+      m_viewer->getCellSelection()->selectCells(edge.m_r0, edge.m_col,
+                                                edge.m_r1, edge.m_col);
       m_viewer->getCellSelection()->makeCurrent();
       TApp::instance()->getCurrentSelection()->notifySelectionChanged();
       m_viewer->setCurrentColumn(edge.m_col);

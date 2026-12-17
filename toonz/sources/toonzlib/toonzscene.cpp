@@ -158,6 +158,8 @@ void makeSceneIcon(ToonzScene *scene) {
 
 //-----------------------------------------------------------------------------
 
+static const std::string LayerEnds = "- Atrito: layers with their own end";
+
 void deleteUntitledScene(const TFilePath &fp) {
   if (TFileStatus(fp).isDirectory()) {
     TFilePath tempDir = getUntitledScenesDir();
@@ -449,8 +451,30 @@ void ToonzScene::loadResources(bool withProgressDialog) {
 
 //-----------------------------------------------------------------------------
 
+// Atrito Studio: in the scenes saved before, or with Tahoma2D, the last drawing
+// of every layer is held until the end of the scene. Its cells are written, so
+// the scene looks the same now that each layer has its own end.
+
+
+static void writeLastHolds(TXsheet *xsh) {
+  const int frameCount = xsh->getFrameCount();
+  for (int c = 0; c < xsh->getColumnCount(); c++) {
+    TXshColumn *column = xsh->getColumn(c);
+    if (!column || column->isEmpty() || !column->getLevelColumn() ||
+        column->hasLoops())
+      continue;
+    const int last      = column->getMaxFrame();
+    const TXshCell cell = xsh->getCell(last, c, false);
+    if (cell.isEmpty() || cell.getFrameId().isStopFrame()) continue;
+    for (int r = last + 1; r < frameCount; r++) xsh->setCell(r, c, cell);
+  }
+}
+
+//-----------------------------------------------------------------------------
+
 void ToonzScene::loadTnzFile(const TFilePath &fp) {
   bool reading22 = false;
+  bool ownEnds   = false;
   TIStream is(fp);
   if (!is) throw TException(fp.getWideString() + L": Can't open file");
   try {
@@ -476,6 +500,7 @@ void ToonzScene::loadTnzFile(const TFilePath &fp) {
           // TODO: This obsolete condition should be removed before releasing OT
           // v2.2 !
           reading22 = program.find("2.2") != std::string::npos;
+          ownEnds   = program.find(LayerEnds) != std::string::npos;
         } else if (tagName == "properties")
           m_properties->loadData(is, false);
         else if (tagName == "palette")  // per compatibilita' beta1
@@ -542,6 +567,17 @@ void ToonzScene::loadTnzFile(const TFilePath &fp) {
 
   m_properties->cloneCamerasTo(getXsheet()->getStageObjectTree());
   fixBiancoProblem(this, getXsheet());
+
+  if (!ownEnds && Preferences::instance()->isImplicitHoldEnabled()) {
+    getXsheet()->updateFrameCount();
+    writeLastHolds(getXsheet());
+    for (int i = 0; i < m_levelSet->getLevelCount(); i++)
+      if (TXshChildLevel *child = m_levelSet->getLevel(i)->getChildLevel())
+        if (child->getXsheet()) {
+          child->getXsheet()->updateFrameCount();
+          writeLastHolds(child->getXsheet());
+        }
+  }
 }
 
 //-----------------------------------------------------------------------------
@@ -659,7 +695,7 @@ void ToonzScene::save(const TFilePath &fp, TXsheet *subxsh) {
     //            advancing on its own when fixing bugs.
     os.openChild("tnz", attr);
 
-    os.child("generator") << TEnv::getApplicationFullName();
+    os.child("generator") << TEnv::getApplicationFullName() + " " + LayerEnds;
     os.openChild("properties");
     m_properties->saveData(os);
     os.closeChild();

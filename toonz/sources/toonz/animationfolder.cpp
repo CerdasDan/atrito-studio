@@ -607,6 +607,17 @@ NewLayer createLayer(LayerKind kind, const QString &name, int folderId,
 
 //-----------------------------------------------------------------------------
 
+// A new layer lasts as long as the scene, from the current frame
+
+std::vector<std::pair<int, TFrameId>> wholeScene(TXsheet *xsh, int row) {
+  std::vector<std::pair<int, TFrameId>> timing;
+  for (int r = row; r < std::max(row + 1, xsh->getFrameCount()); r++)
+    timing.push_back(std::make_pair(r, TFrameId(1)));
+  return timing;
+}
+
+//-----------------------------------------------------------------------------
+
 void insertLayers(int col, int newCol, const std::vector<NewLayer> &layers,
                   const QString &name) {
   int oldCol = TApp::instance()->getCurrentColumn()->getColumnIndex();
@@ -659,7 +670,7 @@ void newLayer(LayerKind kind) {
       cols.push_back(c);
   std::vector<NewLayer> layers(
       1, createLayer(kind, uniqueName(xsh, cols, kindName(kind), false), 0,
-                     {std::make_pair(row, TFrameId(1))}, QStack<int>()));
+                     wholeScene(xsh, row), QStack<int>()));
   insertLayers(col, col, layers, QObject::tr("Nova camada"));
 }
 
@@ -803,8 +814,7 @@ void newAnimationFolder() {
   int id = xsh->getNewFolderId();
   QStack<int> stack;
   stack.push(id);
-  std::vector<std::pair<int, TFrameId>> timing(1,
-                                               std::make_pair(row, TFrameId(1)));
+  std::vector<std::pair<int, TFrameId>> timing = wholeScene(xsh, row);
 
   std::vector<NewLayer> layers;
   for (LayerKind kind : {Paint, Line, Sketch})
