@@ -95,15 +95,15 @@ void drawFolderPicture(QPainter &p, const QRect &rect, TXsheet *xsh, int folder,
         cell.m_level.getPointer(), cell.getFrameId(), false);
     if (icon.isNull()) continue;
     static QCache<qint64, QPixmap> cache(600);
-    QPixmap *small = cache.object(icon.cacheKey());
-    if (!small) {
-      small = new QPixmap(icon.scaled(rect.size(), Qt::KeepAspectRatio,
+    QPixmap *fitted = cache.object(icon.cacheKey());
+    if (!fitted) {
+      fitted = new QPixmap(icon.scaled(rect.size(), Qt::KeepAspectRatio,
                                       Qt::SmoothTransformation));
-      small->setDevicePixelRatio(1.0);
-      cache.insert(icon.cacheKey(), small);
+      fitted->setDevicePixelRatio(1.0);
+      cache.insert(icon.cacheKey(), fitted);
     }
-    p.drawPixmap(rect.center().x() + 1 - small->width() / 2,
-                 rect.center().y() + 1 - small->height() / 2, *small);
+    p.drawPixmap(rect.center().x() + 1 - fitted->width() / 2,
+                 rect.center().y() + 1 - fitted->height() / 2, *fitted);
   }
   p.setCompositionMode(QPainter::CompositionMode_SourceOver);
 }

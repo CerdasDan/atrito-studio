@@ -2598,9 +2598,9 @@ ViewerBar::ViewerBar(QWidget *parent, SceneViewer *viewer)
   m_moreButton = new AtritoButton(tr("Mais..."), this);
   layout->addWidget(m_moreButton);
   layout->addStretch(1);
-  AtritoButton *paper = new AtritoButton(tr("Papel inteiro"), this);
-  layout->addWidget(paper);
-  connect(paper, &QAbstractButton::clicked, viewer,
+  m_paperButton = new AtritoButton(tr("Papel inteiro"), this);
+  layout->addWidget(m_paperButton);
+  connect(m_paperButton, &QAbstractButton::clicked, viewer,
           [viewer]() { viewer->fitToPaper(); });
   m_fitButton = new AtritoButton(tr("Ajustar ao vídeo"), this);
   layout->addWidget(m_fitButton);
@@ -2725,9 +2725,28 @@ void ViewerBar::refresh() {
   m_snapButton->setVisible(guides);
   m_guidesButton->setVisible(guides);
   // without room for everything, the menu has the rest
-  m_drawingButtons[2]->setVisible(!camera && !(guides && width() < 1060));
+  m_paperButton->show();
+  m_fitButton->show();
   m_throughButton->setChecked(m_viewer->isCameraView());
   m_fitButton->setText(camera ? tr("Ajustar à câmera") : tr("Ajustar ao vídeo"));
+  // in small windows the less used ones go away, instead of cutting the names
+  const std::vector<QWidget *> order = {
+      m_drawingButtons[3], m_paperButton, m_drawingButtons[2], m_guidesButton,
+      m_drawingButtons[1], m_drawingButtons[0], m_fitButton};
+  for (QWidget *widget : order) {
+    int needed = 20;
+    for (QWidget *child :
+         findChildren<QWidget *>(QString(), Qt::FindDirectChildrenOnly))
+      if (!child->isHidden())
+        needed += std::min(child->sizeHint().width(), child->maximumWidth()) + 8;
+    if (needed <= width()) break;
+    widget->hide();
+  }
+}
+
+void ViewerBar::resizeEvent(QResizeEvent *e) {
+  QWidget::resizeEvent(e);
+  refresh();
 }
 
 //=============================================================================

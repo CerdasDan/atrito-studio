@@ -17,7 +17,9 @@ TDoubleKeyframe::TDoubleKeyframe(double frame, double value)
     , m_expressionText("")
     , m_fileParams()
     , m_similarShapeOffset(0)
-    , m_unitName("") {}
+    , m_unitName("") {
+  m_prevType = None;  // used when the key goes after the last one
+}
 
 TDoubleKeyframe::~TDoubleKeyframe() {}
 

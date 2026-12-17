@@ -757,14 +757,14 @@ void ToonzImageIconRenderer::run() {
                                   (double)iconLy / size.ly);
     const TDimension inner(tcrop(tround(size.lx * ratio), 1, iconLx),
                            tcrop(tround(size.ly * ratio), 1, iconLy));
-    TRasterCM32P auxCM32(icon->getSize()), small(inner);
+    TRasterCM32P auxCM32(icon->getSize()), fitted(inner);
     auxCM32->clear();
-    small->clear();
+    fitted->clear();
 
-    TRop::makeIcon(small, rasCM32);
+    TRop::makeIcon(fitted, rasCM32);
     const TPoint corner((iconLx - inner.lx) / 2, (iconLy - inner.ly) / 2);
     TRect place(corner, inner);
-    auxCM32->extract(place)->copy(small);
+    auxCM32->extract(place)->copy(fitted);
     rasCM32 = auxCM32;
   }
 

@@ -130,8 +130,7 @@ void RoomTabWidget::mousePressEvent(QMouseEvent *event) {
 QSize RoomTabWidget::tabSizeHint(int index) const {
   if (!isOneBitTheme()) return QTabBar::tabSizeHint(index);
   const QFontMetrics metrics(Atrito::textFont(14));
-  return QSize(metrics.horizontalAdvance(tabText(index)) + 29 +
-                   (index == currentIndex() ? 15 : 0),
+  return QSize(metrics.horizontalAdvance(tabText(index)) + 44,
                34);
 }
 
@@ -152,8 +151,9 @@ void RoomTabWidget::paintEvent(QPaintEvent *event) {
       Atrito::drawRaised(p, box);
     p.setPen(on ? QColor(Qt::white) : atritoLook().ink);
     if (on) Atrito::drawLamp(p, QPoint(box.x() + 16, box.center().y()));
-    p.drawText(box.adjusted(on ? 28 : 13, 0, 0, 0),
-               Qt::AlignVCenter | Qt::AlignLeft | Qt::TextSingleLine,
+    p.drawText(box.adjusted(on ? 28 : 0, 0, 0, 0),
+               Qt::AlignVCenter | (on ? Qt::AlignLeft : Qt::AlignHCenter) |
+                   Qt::TextSingleLine,
                tabText(i));
   }
 }

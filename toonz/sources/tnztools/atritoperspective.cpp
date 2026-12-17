@@ -25,7 +25,6 @@
 #include <QStringList>
 
 #include <cmath>
-#include <limits>
 
 //=============================================================================
 
@@ -137,8 +136,8 @@ double AtritoPerspective::horizonAngle() const {
   const TPointD d = m_data.m_vanishing[1] - m_data.m_vanishing[0];
   if (norm(d) < 1e-6) return 0;
   double angle = std::atan2(d.y, d.x);
-  if (angle > M_PI_2) angle -= M_PI;
-  if (angle < -M_PI_2) angle += M_PI;
+  if (angle > (M_PI * 0.5)) angle -= M_PI;
+  if (angle < -(M_PI * 0.5)) angle += M_PI;
   return angle;
 }
 
@@ -361,7 +360,7 @@ void AtritoPerspective::drawGuides(const TRectD &paper, double pixel) const {
   // the part of a line that is on the paper
   auto clipped = [&](const TPointD &p, const TPointD &u, double from,
                      const TPixel32 &color, double half) {
-    double t0 = from, t1 = std::numeric_limits<double>::max();
+    double t0 = from, t1 = 1e30;
     const double lo[] = {paper.x0 - p.x, paper.y0 - p.y},
                  hi[] = {paper.x1 - p.x, paper.y1 - p.y}, v[] = {u.x, u.y};
     for (int k = 0; k < 2; k++) {

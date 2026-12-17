@@ -792,8 +792,12 @@ public:
     // where it goes by
     const std::set<int> keys = AtritoCamera::keys();
     if (showPath() && keys.size() > 1) {
-      for (int key : keys) {
-        if (key == getFrame()) continue;
+      // only the ones before and after: more than that is a mess
+      auto next = keys.upper_bound(getFrame()), same = keys.lower_bound(getFrame());
+      std::vector<int> around;
+      if (same != keys.begin()) around.push_back(*std::prev(same));
+      if (next != keys.end()) around.push_back(*next);
+      for (int key : around) {
         const TAffine other = AtritoCamera::placement(key);
         const TPointD o[4]  = {other * rect.getP00(), other * rect.getP10(),
                                other * rect.getP11(), other * rect.getP01()};

@@ -179,6 +179,7 @@ class ViewerBar final : public QWidget {
 
   SceneViewer *m_viewer;
   AtritoButton *m_flipButton, *m_moreButton, *m_fitButton, *m_throughButton,
+      *m_paperButton,
       *m_snapButton, *m_guidesButton;
   std::vector<AtritoButton *> m_drawingButtons, m_cameraButtons;
 
@@ -190,6 +191,7 @@ public:
 
 protected:
   void paintEvent(QPaintEvent *) override;
+  void resizeEvent(QResizeEvent *) override;
   void showEvent(QShowEvent *) override;
 
 private slots:
