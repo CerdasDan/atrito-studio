@@ -187,6 +187,136 @@ void renumber(TXshSimpleLevel *sl, const std::vector<TFrameId> &oldFids,
 
 //-----------------------------------------------------------------------------
 
+// The drawings of a layer, one after the other. The holds may be written, or
+// be blank cells: here they are the same
+
+struct Timing {
+  struct Block {
+    int m_start;
+    TXshCell m_cell;  // empty or a stop frame: nothing is seen
+    bool isDrawing() const {
+      return !m_cell.isEmpty() && !m_cell.getFrameId().isStopFrame();
+    }
+  };
+  std::vector<Block> m_blocks;
+  int m_length = 0;
+
+  Timing(const std::vector<TXshCell> &cells) {
+    const bool implicit = Preferences::instance()->isImplicitHoldEnabled();
+    m_length            = (int)cells.size();
+    for (int r = 0; r < m_length; r++) {
+      if (!m_blocks.empty() && (cells[r] == m_blocks.back().m_cell ||
+                                (implicit && cells[r].isEmpty())))
+        continue;
+      m_blocks.push_back({r, cells[r]});
+    }
+  }
+
+  int end(int i) const {
+    return i + 1 < (int)m_blocks.size() ? m_blocks[i + 1].m_start : m_length;
+  }
+  int blockAt(int row) const {
+    for (int i = (int)m_blocks.size() - 1; i >= 0; i--)
+      if (row >= m_blocks[i].m_start) return row < m_length ? i : -1;
+    return -1;
+  }
+
+  std::vector<TXshCell> cells() const {
+    const bool implicit = Preferences::instance()->isImplicitHoldEnabled();
+    std::vector<TXshCell> result(m_length);
+    for (int i = 0; i < (int)m_blocks.size(); i++) {
+      const bool isLast = i + 1 == (int)m_blocks.size();
+      for (int r = m_blocks[i].m_start; r < end(i); r++)
+        // a blank would not last in the end of the layer
+        if (r == m_blocks[i].m_start ||
+            (m_blocks[i].isDrawing() && (!implicit || isLast)))
+          result[r] = m_blocks[i].m_cell;
+    }
+    return result;
+  }
+};
+
+//-----------------------------------------------------------------------------
+
+// The folder got more frames, or lost some, in the given row: its loose layers
+// go along, and keep what they have of different. False if nothing changes.
+// The numbers of the drawings of the folder are the ones of now.
+
+bool pushLooseLayer(const Timing &before, const Timing &now,
+                    const std::vector<TXshCell> &cells,
+                    std::vector<TXshCell> &result) {
+  const int delta = now.m_length - before.m_length;
+  if (delta == 0 || cells.empty()) return false;
+
+  // frame by frame, what is equal in the beginning and in the end
+  const int least = std::min(before.m_length, now.m_length);
+  auto cellAt     = [](const Timing &timing, int row) {
+    return timing.m_blocks[timing.blockAt(row)].m_cell;
+  };
+  int head = 0, tail = 0;
+  while (head < least && cellAt(before, head) == cellAt(now, head)) head++;
+  while (tail < least - head && cellAt(before, before.m_length - 1 - tail) ==
+                                    cellAt(now, now.m_length - 1 - tail))
+    tail++;
+  if (head + tail < least) return false;  // more than more or less frames
+
+  // from this row on everything moves
+  const int from = delta > 0 ? head : head - delta;
+  Timing loose(cells);
+  std::vector<Timing::Block> &blocks = loose.m_blocks;
+
+  // a whole drawing that left the folder leaves the loose layers too
+  if (delta < 0) {
+    const int gone = before.blockAt(head);
+    if (gone >= 0 && before.m_blocks[gone].isDrawing() &&
+        before.m_blocks[gone].m_start == head && before.end(gone) == from) {
+      const TFrameId fid = before.m_blocks[gone].m_cell.getFrameId();
+      for (int i = 0; i < (int)blocks.size() && blocks.size() > 1; i++) {
+        if (!blocks[i].isDrawing() || blocks[i].m_cell.getFrameId() != fid)
+          continue;
+        const int common = std::min(from, loose.end(i)) -
+                           std::max(head, blocks[i].m_start);
+        if (common * 2 < loose.end(i) - blocks[i].m_start) continue;
+        // the next one takes its place, before moving
+        const int start = blocks[i].m_start;
+        if (i + 1 < (int)blocks.size() && start < from)
+          blocks[i + 1].m_start = std::max(from, blocks[i + 1].m_start);
+        else if (i + 1 == (int)blocks.size())
+          loose.m_length = std::max(from, loose.m_length);
+        blocks.erase(blocks.begin() + i);
+        break;
+      }
+    }
+  }
+
+  // the same drawing may begin a little before in the loose layer
+  int first = 0;
+  while (first < (int)blocks.size() && blocks[first].m_start < from) first++;
+  const int next = before.blockAt(from);
+  if (first > 1 && next >= 0 && before.m_blocks[next].m_start == from &&
+      before.m_blocks[next].isDrawing() && blocks[first - 1].isDrawing() &&
+      blocks[first - 1].m_cell.getFrameId() ==
+          before.m_blocks[next].m_cell.getFrameId())
+    first--;
+
+  if (loose.m_length >= from || first < (int)blocks.size())
+    loose.m_length += delta;
+  for (int i = first; i < (int)blocks.size(); i++) blocks[i].m_start += delta;
+
+  // everybody keeps a frame
+  loose.m_length = std::max(loose.m_length, (int)blocks.size());
+  int limit      = loose.m_length;
+  for (int i = (int)blocks.size() - 1; i >= 0; i--) {
+    blocks[i].m_start = std::max(i, std::min(blocks[i].m_start, limit - 1));
+    limit             = blocks[i].m_start;
+  }
+  if (!blocks.empty()) blocks[0].m_start = 0;
+  result = loose.cells();
+  return !sameTiming(result, cells);
+}
+
+//-----------------------------------------------------------------------------
+
 // What was done to a layer to make it follow another one
 struct LayerChange {
   int m_col;
@@ -325,6 +455,41 @@ bool makeFollow(TXsheet *xsh, int col, const std::vector<TXshCell> &leader,
 
 }  // namespace
 
+//-----------------------------------------------------------------------------
+
+std::vector<TXshCell> AnimationFolder::moveDrawingEnd(
+    const std::vector<TXshCell> &cells, int row, int end) {
+  Timing timing(cells);
+  const int i = timing.blockAt(row);
+  if (i < 0) return cells;
+  end = std::max(end, timing.m_blocks[i].m_start + 1);
+  if (i + 1 < (int)timing.m_blocks.size())
+    timing.m_blocks[i + 1].m_start = std::min(end, timing.end(i + 1) - 1);
+  else
+    timing.m_length = end;
+  return timing.cells();
+}
+
+void AnimationFolder::setLayerCells(TXsheet *xsh, int col,
+                                    const std::vector<TXshCell> &cells) {
+  setCells(xsh, col, cells);
+}
+
+void AnimationFolder::addLayerCellsUndo(int col,
+                                        const std::vector<TXshCell> &before,
+                                        const std::vector<TXshCell> &after,
+                                        const QString &name) {
+  TXsheet *xsh = TApp::instance()->getCurrentXsheet()->getXsheet();
+  LayerChange change;
+  change.m_col      = col;
+  change.m_oldCells = before;
+  change.m_newCells = after;
+  change.m_oldLoose = change.m_newLoose =
+      xsh->getColumn(col)->isLooseInFolder();
+  TUndoManager::manager()->add(
+      new FollowTimingUndo(std::vector<LayerChange>(1, change), name));
+}
+
 //=============================================================================
 // AnimationFolderSync
 //-----------------------------------------------------------------------------
@@ -393,6 +558,7 @@ void AnimationFolderSync::onTimeout() {
 
 void AnimationFolderSync::takeSnapshot() {
   m_layers.clear();
+  m_looseLayers.clear();
   m_xsheet = TApp::instance()->getCurrentXsheet()->getXsheet();
   if (!m_xsheet) return;
   AnimationFolder::linkLayers(m_xsheet);
@@ -401,6 +567,8 @@ void AnimationFolderSync::takeSnapshot() {
     if (!folder || !folder->isAnimationFolder()) continue;
     for (int i : getLayers(m_xsheet, c)) {
       TXshColumn *column = m_xsheet->getColumn(i);
+      if (AnimationFolder::isLoose(m_xsheet, i))
+        m_looseLayers[column] = getCells(column);
       if (column->isLooseInFolder()) continue;
       Layer &layer  = m_layers[column];
       layer.m_cells = getCells(column);
@@ -466,6 +634,34 @@ void AnimationFolderSync::sync() {
     }
     std::set<TFrameId> addedFids(levelFids.begin(), levelFids.end());
     for (const TFrameId &fid : newFids) addedFids.erase(fid);
+
+    // the loose ones go along, when it is the folder that changed
+    if (!m_looseLayers.count(xsh->getColumn(leader)) && !now.empty()) {
+      std::vector<TXshCell> renumbered = before.m_cells;
+      for (TXshCell &cell : renumbered) {
+        auto it = cell.isEmpty() ? oldFids.end()
+                                 : std::find(oldFids.begin(), oldFids.end(),
+                                             cell.getFrameId());
+        if (it != oldFids.end())
+          cell = TXshCell(cell.m_level, newFids[it - oldFids.begin()]);
+      }
+      const Timing oldTiming(renumbered), newTiming(now);
+      for (int i : getLayers(xsh, c)) {
+        TXshColumn *column = xsh->getColumn(i);
+        auto it            = m_looseLayers.find(column);
+        // what was changed by the same command already has its place
+        if (it == m_looseLayers.end() || column->isLocked() ||
+            !sameTiming(getCells(column), it->second))
+          continue;
+        LayerChange change;
+        change.m_col      = i;
+        change.m_oldCells = it->second;
+        change.m_oldLoose = change.m_newLoose = column->isLooseInFolder();
+        if (pushLooseLayer(oldTiming, newTiming, it->second,
+                           change.m_newCells))
+          changes.push_back(change);
+      }
+    }
 
     for (int i : layers) {
       TXshColumn *column = xsh->getColumn(i);
@@ -735,7 +931,11 @@ void changeHold(bool longer) {
   change.m_col      = col;
   change.m_oldCells = change.m_newCells = cells;
   change.m_oldLoose = change.m_newLoose = column->isLooseInFolder();
-  if (longer) {
+  if (isLoose(xsh, col)) {
+    // only the line between this drawing and the next one
+    change.m_newCells = moveDrawingEnd(cells, start, end + (longer ? 2 : 0));
+    if (Timing(change.m_newCells).cells() == Timing(cells).cells()) return;
+  } else if (longer) {
     // at the end of the layer a blank would not last: repeat the drawing
     const bool isLast = end + 1 == (int)cells.size();
     change.m_newCells.insert(change.m_newCells.begin() + end + 1,

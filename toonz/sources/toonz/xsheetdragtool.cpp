@@ -1058,7 +1058,11 @@ public:
 // boundary, so it never jumps when the drag starts. Without a drag it is a
 // plain click on the frame.
 
+// A loose layer does not push its next drawings: see moveDrawingEnd().
+
 class DrawingEdgeTool final : public LevelExtenderTool {
+  int m_looseCol = -1, m_first = 0;
+  std::vector<TXshCell> m_before;
   QPoint m_pressPos, m_pos;
   int m_pressRow;
   bool m_dragged;
@@ -1077,17 +1081,54 @@ public:
     m_pressRow         = getViewer()->xyToPosition(m_pressPos).frame();
     int r0, c0, r1, c1;
     getViewer()->getCellSelection()->getSelectedCells(r0, c0, r1, c1);
+    if (c0 == c1 && AnimationFolder::isLoose(getViewer()->getXsheet(), c0)) {
+      m_looseCol = c0;
+      m_first    = r0;
+      m_before   = AnimationFolder::getCells(
+          getViewer()->getXsheet()->getColumn(c0));
+      return;
+    }
     LevelExtenderTool::onClick(CellPosition(r1 + 1, c1));
   }
   void onDrag(const QMouseEvent *event) override {
     m_pos = event->pos();
     if (!m_dragged && std::abs(m_pos.x() - m_pressPos.x()) < 3) return;
     m_dragged = true;
+    if (m_looseCol >= 0) {
+      moveLooseEnd(edgeAt(m_pos).frame());
+      return;
+    }
     LevelExtenderTool::onDrag(edgeAt(m_pos));
   }
   void onRelease(const QMouseEvent *event) override {
-    LevelExtenderTool::onRelease(edgeAt(event->pos()));
+    if (m_looseCol >= 0) {
+      const std::vector<TXshCell> after = AnimationFolder::getCells(
+          getViewer()->getXsheet()->getColumn(m_looseCol));
+      if (m_dragged && after != m_before) {
+        AnimationFolder::addLayerCellsUndo(
+            m_looseCol, m_before, after,
+            QObject::tr("Mudar a duração do desenho"));
+        TApp::instance()->getCurrentScene()->setDirtyFlag(true);
+        TApp::instance()->getCurrentXsheet()->notifyXsheetChanged();
+      }
+    } else
+      LevelExtenderTool::onRelease(edgeAt(event->pos()));
     if (!m_dragged) getViewer()->setCurrentRow(m_pressRow);
+    refreshCellsArea();
+  }
+
+  void moveLooseEnd(int end) {
+    TXsheet *xsh = getViewer()->getXsheet();
+    AnimationFolder::setLayerCells(
+        xsh, m_looseCol,
+        AnimationFolder::moveDrawingEnd(m_before, m_first, end));
+    const TXshCell drawing = xsh->getCell(m_first, m_looseCol);
+    int last               = m_first;
+    while (last + 1 < xsh->getFrameCount() &&
+           xsh->getCell(last + 1, m_looseCol) == drawing)
+      last++;
+    getViewer()->getCellSelection()->selectCells(m_first, m_looseCol, last,
+                                                 m_looseCol);
     refreshCellsArea();
   }
 

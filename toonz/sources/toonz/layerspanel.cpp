@@ -998,7 +998,8 @@ LayersPane::LayersPane(QWidget *parent) : QFrame(parent), m_oldOpacity(-1) {
   m_clipButton = new AtritoButton(tr("Recortar"), m_options);
   m_clipButton->setCheckable(true);
   m_looseButton->setToolTip(
-      tr("Ligado, a camada tem um tempo só dela. Desligado, segue a pasta."));
+      tr("Ligado, a camada tem um tempo só dela, e vai junto quando a pasta "
+         "anda. Desligado, segue a pasta."));
   m_clipButton->setToolTip(
       tr("Ligado, a camada só aparece dentro do desenho da camada de baixo. "
          "Bom para sombra."));

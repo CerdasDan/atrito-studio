@@ -33,6 +33,8 @@ class AnimationFolderSync final : public QObject {
   };
   // timing of the layers when the last operation ended
   std::map<TXshColumn *, Layer> m_layers;
+  // the ones with a timing of their own
+  std::map<TXshColumn *, std::vector<TXshCell>> m_looseLayers;
   TXsheet *m_xsheet;
   bool m_pending, m_running;
   std::vector<std::pair<TFrameId, TFrameId>> m_duplicates;
@@ -74,6 +76,16 @@ int getFolder(TXsheet *xsh, int col);
 int getTimingLayer(TXsheet *xsh, int folderCol);
 //! True when the layer has, or may have, a timing of its own
 bool isLoose(TXsheet *xsh, int col);
+//! A loose layer has its own timing, but not its own clock: to make a drawing
+//! last more, or less, only moves the line between it and the next one, which
+//! always keeps a frame. The last one is free. Returns the new cells; end is
+//! the frame after the last one of the drawing that is in the given row
+std::vector<TXshCell> moveDrawingEnd(const std::vector<TXshCell> &cells,
+                                     int row, int end);
+//! The cells of a layer, without undo, and the undo for what was done
+void setLayerCells(TXsheet *xsh, int col, const std::vector<TXshCell> &cells);
+void addLayerCellsUndo(int col, const std::vector<TXshCell> &before,
+                       const std::vector<TXshCell> &after, const QString &name);
 
 //! An animation folder whose drawing lasts that many frames
 void createFolder(int frames);
