@@ -48,6 +48,8 @@ public:
   static AtritoPerspective *instance();
 
   Data &data() { return m_data; }
+  //! The point that is being looked for in the drawing, or -1
+  int m_finding = -1;
   //! Places the points around the video. Returns false if they were there
   bool placeIfNeeded();
   void setPoints(int count);

@@ -458,7 +458,6 @@ class PerspectiveGuideTool final : public TTool {
   AtritoPerspective::Data m_old;
   std::string m_before;
   // looking for a point in the drawing: the two ends of each line
-  int m_finding;  // which point, or -1
   std::vector<TPointD> m_lines;
 
   AtritoPerspective *model() const { return AtritoPerspective::instance(); }
@@ -468,8 +467,7 @@ public:
       : TTool("T_Perspective")
       , m_part(Nothing)
       , m_index(0)
-      , m_dragging(false)
-      , m_finding(-1) {
+      , m_dragging(false) {
     bind(TTool::AllTargets);
   }
 
@@ -478,7 +476,7 @@ public:
   std::string getSceneData() override { return model()->toString(); }
   void setSceneData(const std::string &data) override {
     model()->fromString(data);
-    m_finding = -1;
+    model()->m_finding = -1;
   }
 
   void onActivate() override {
@@ -487,18 +485,18 @@ public:
         CommandManager::instance()->getAction("MI_PerspectiveGuides");
     if (guides && !guides->isChecked()) guides->trigger();
   }
-  void onDeactivate() override { m_finding = -1; }
+  void onDeactivate() override { model()->m_finding = -1; }
 
   bool onPropertyChanged(std::string name) override {
     if (name != "find") return false;
-    m_finding = m_finding < 0 ? 0 : -1;
+    model()->m_finding = model()->m_finding < 0 ? 0 : -1;
     m_lines.clear();
     invalidate();
     return true;
   }
 
   int getCursorId() const override {
-    return m_finding >= 0    ? ToolCursor::PenCursor
+    return model()->m_finding >= 0    ? ToolCursor::PenCursor
            : m_part == Turn  ? ToolCursor::RotCursor
            : m_part != Nothing ? ToolCursor::MoveCursor
                                : ToolCursor::StrokeSelectCursor;
@@ -519,7 +517,7 @@ public:
     m_first  = pos;
     m_before = model()->toString();
     m_old    = model()->data();
-    if (m_finding >= 0) {
+    if (model()->m_finding >= 0) {
       m_lines.push_back(pos);
       m_lines.push_back(pos);
       m_dragging = true;
@@ -531,7 +529,7 @@ public:
 
   void leftButtonDrag(const TPointD &pos, const TMouseEvent &) override {
     if (!m_dragging) return;
-    if (m_finding >= 0) {
+    if (model()->m_finding >= 0) {
       if (!m_lines.empty()) m_lines.back() = pos;
       invalidate();
       return;
@@ -583,7 +581,7 @@ public:
   void leftButtonUp(const TPointD &, const TMouseEvent &) override {
     if (!m_dragging) return;
     m_dragging = false;
-    if (m_finding >= 0) {
+    if (model()->m_finding >= 0) {
       const size_t n = m_lines.size();
       if (n >= 2 && tdistance(m_lines[n - 1], m_lines[n - 2]) < 10 * pixel())
         m_lines.resize(n - 2);  // a click, not a line
@@ -600,7 +598,7 @@ public:
     if (!getViewer()) return;
     const double px                     = pixel();
     const AtritoPerspective::Data &data = model()->data();
-    if (m_finding >= 0) {
+    if (model()->m_finding >= 0) {
       for (size_t i = 0; i + 1 < m_lines.size(); i += 2) {
         line(m_lines[i], m_lines[i + 1], 3.5 * px, Dark);
         line(m_lines[i], m_lines[i + 1], 1.5 * px, Lit);
@@ -707,13 +705,13 @@ private:
     if (meet(m_lines[0], m_lines[1] - m_lines[0], m_lines[2],
              m_lines[3] - m_lines[2], v) &&
         norm(v) < paperRect().getLx() * 200) {
-      data.m_vanishing[m_finding] = v;
-      data.m_anchor[m_finding]    = m_lines[0];
-      m_finding++;
+      data.m_vanishing[model()->m_finding] = v;
+      data.m_anchor[model()->m_finding]    = m_lines[0];
+      model()->m_finding++;
     }
     m_lines.clear();
-    if (m_finding >= data.m_points) {
-      m_finding = -1;
+    if (model()->m_finding >= data.m_points) {
+      model()->m_finding = -1;
       changed();
     }
     TTool::getApplication()->getCurrentTool()->notifyToolChanged();

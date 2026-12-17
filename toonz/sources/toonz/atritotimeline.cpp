@@ -622,6 +622,8 @@ void XsheetGUI::ColumnArea::drawTimelineNames(QPainter &p,
         xsh->getStageObject(m_viewer->getObjectId(col))->getName());
     const int depth = column ? column->folderDepth() : 0;
     int x           = 10 + 18 * depth;
+    // room for the lamp
+    if (depth == 0 && !(column && column->getFolderColumn())) x += 9;
     const int middle = top + (rowHeight - 1) / 2;
     p.setFont(font);
     if (selected)

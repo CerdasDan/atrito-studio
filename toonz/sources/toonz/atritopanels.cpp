@@ -1264,7 +1264,9 @@ void BrushPane::installBrushes() {
       text += QString("  <brush>\n    <Name>\n      %1 \n    </Name>\n"
                       "    <Thickness>\n      %2 %3 \n    </Thickness>\n"
                       "    <Smooth>\n      %4 \n    </Smooth>\n")
-                  .arg(brush.m_name)
+                  .arg(QString(brush.m_name).contains(' ')
+                           ? QString("\"%1\"").arg(brush.m_name)
+                           : QString(brush.m_name))
                   .arg(brush.m_min)
                   .arg(brush.m_max)
                   .arg(brush.m_smooth);
@@ -2760,6 +2762,7 @@ InfoBar::InfoBar(QWidget *parent) : QWidget(parent), m_viewer(nullptr) {
   TApp *app = TApp::instance();
   connect(app, SIGNAL(activeViewerChanged()), this, SLOT(onViewerChanged()));
   connect(toolHandle(), SIGNAL(toolSwitched()), this, SLOT(refresh()));
+  connect(toolHandle(), SIGNAL(toolChanged()), this, SLOT(refresh()));
   connect(app->getCurrentScene(), SIGNAL(sceneSwitched()), this,
           SLOT(refresh()));
   connect(app->getCurrentScene(), SIGNAL(sceneChanged()), this,
@@ -2845,7 +2848,14 @@ void InfoBar::refresh() {
     if (action && !action->shortcut().isEmpty())
       m_hint += " (" + action->shortcut().toString(QKeySequence::NativeText) +
                 ")";
-    if (hints.contains(id)) m_hint += ": " + hints.value(id);
+    const int finding = AtritoPerspective::instance()->m_finding;
+    if (id == T_Perspective && finding >= 0)
+      m_hint = tr("Ponto de fuga %1 de %2: risque, por cima do desenho, duas "
+                  "linhas que vão para o mesmo lugar")
+                   .arg(finding + 1)
+                   .arg(AtritoPerspective::instance()->data().m_points);
+    else if (hints.contains(id))
+      m_hint += ": " + hints.value(id);
   }
   if (m_viewer) {
     TAffine aff = m_viewer->getViewMatrix() *

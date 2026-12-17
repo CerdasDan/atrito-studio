@@ -424,7 +424,8 @@ QRect LayerList::nameRect(const Row &row) const {
   if (row.m_kind == FolderRow)
     return QRect(QPoint(row.m_rect.left() + 76, row.m_rect.top() + 4),
                  QPoint(lockRect(row).left() - 4, row.m_rect.center().y()));
-  return QRect(QPoint(row.m_rect.left() + 48, row.m_rect.top()),
+  return QRect(QPoint(row.m_rect.left() + (row.m_rect.left() < Indent ? 57 : 48),
+                      row.m_rect.top()),
                QPoint(lockRect(row).left() - 4, row.m_rect.bottom()));
 }
 
@@ -570,10 +571,12 @@ void LayerList::paintEvent(QPaintEvent *) {
                  Qt::AlignLeft | Qt::AlignVCenter,
                  count == 1 ? tr("1 camada") : tr("%1 camadas").arg(count));
     } else {
+      // room for the lamp, out of the folders
+      const int out = r.left() < Indent ? 9 : 0;
       if (selected)
         Atrito::drawLamp(
             p, QPoint(r.left() < Indent ? 5 : r.left() - 8, r.center().y()));
-      drawPicture(p, QRect(r.left() + 9, r.top() + 5, 30, 21),
+      drawPicture(p, QRect(r.left() + 9 + out, r.top() + 5, 30, 21),
                   getPicture(xsh, row.m_col, frame));
       const QRect name   = nameRect(row);
       const QString type = layerType(xsh, row.m_col);
