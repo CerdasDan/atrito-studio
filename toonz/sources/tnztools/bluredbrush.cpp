@@ -301,6 +301,7 @@ void BluredBrush::addPoint(const TThickPoint &p, double opacity, bool symmFlip,
 
   QPainter painter(&m_workImage);
   painter.setRenderHint(QPainter::Antialiasing);
+  painter.setRenderHint(QPainter::SmoothPixmapTransform, m_brushTip != 0);
   painter.setPen(Qt::NoPen);
   painter.setTransform(QTransform(scaleFactor, 0.0, 0.0, scaleFactor,
                                   p.x - radius, p.y - radius),
@@ -354,6 +355,7 @@ void BluredBrush::addArc(const TThickPoint &pa, const TThickPoint &pb,
                          double symmFlipRotate) {
   QPainter painter(&m_workImage);
   painter.setRenderHint(QPainter::Antialiasing);
+  painter.setRenderHint(QPainter::SmoothPixmapTransform, m_brushTip != 0);
   painter.setPen(Qt::NoPen);
   // painter.setBrush(m_gradient);
 
@@ -441,13 +443,8 @@ double BluredBrush::getNextPadPosition(const TThickQuadratic &q,
   double tipSpacing = 0.12;
 
   if (m_brushTip) {
-    thickness     = std::max(m_brushTipBbox.getLx(), m_brushTipBbox.getLy());
-    double radius = thickness * 0.5;
-    double brushRadius =
-        std::max(m_brushTipImgRect.width(), m_brushTipImgRect.height()) * 0.5;
-    double scaleFactor = radius / brushRadius;
-
-    thickness *= scaleFactor;
+    // the box is already in canvas pixels, whatever the size of the tip image
+    thickness  = std::max(m_brushTipBbox.getLx(), m_brushTipBbox.getLy());
     tipSpacing = m_brushTipSpacing;
   }
 

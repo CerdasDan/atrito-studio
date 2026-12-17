@@ -104,7 +104,8 @@ TEnv::IntVar FullcolorMyPaintPressureSensitivity(
     "FullcolorMyPaintPressureSensitivity", 1);
 TEnv::IntVar FullcolorMyPaintTiltSensitivity("FullcolorMyPaintTiltSensitivity",
                                              0);
-TEnv::DoubleVar FullcolorBrushTipSpacing("FullcolorBrushTipSpacing", 1);
+TEnv::DoubleVar FullcolorBrushTipSpacing("FullcolorBrushTipDistance",
+                                TBrushTipProperty::defaultSpacing());
 TEnv::DoubleVar FullcolorBrushTipRotation("FullcolorBrushTipRotation", 0);
 TEnv::IntVar FullcolorBrushTipAutoRotate("FullcolorBrushTipAutoRotate", 1);
 TEnv::IntVar FullcolorBrushTipFlipHorizontal("FullcolorBrushTipFlipHorizontal",
@@ -1680,7 +1681,8 @@ void FullColorBrushTool::loadPreset() {
     m_opacityStylusProperty.setTiltEnabled(preset.m_otilt);
     m_opacityStylusProperty.setTiltCurve(preset.m_otiltCurve);
 
-    m_brushTip.setSpacing(preset.m_spacing);
+    m_brushTip.setSpacing(TBrushTipProperty::storedSpacing(
+        preset.m_spacing, preset.m_brushTipId != DEFAULTBRUSHTIPID));
     m_brushTip.setRotation(preset.m_rotation);
     m_brushTip.setAutoRotate(preset.m_autoRotate);
     m_brushTip.setFlipHorizontal(preset.m_flipH);

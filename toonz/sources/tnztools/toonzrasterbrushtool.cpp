@@ -85,7 +85,8 @@ TEnv::PointListVar BrushTiltCurvePts("InknPaintTiltCurvePts",
                                      DEFAULTSIZETILTCURVE);
 TEnv::IntVar BrushMyPaintPressureSensitivity("InknpaintMyPaintPressureSensitivity", 1);
 TEnv::IntVar BrushMyPaintTiltSensitivity("InknpaintMyPaintTiltSensitivity", 0);
-TEnv::DoubleVar BrushTipSpacing("InknpaintBrushTipSpacing", 1);
+TEnv::DoubleVar BrushTipSpacing("InknpaintBrushTipDistance",
+                                TBrushTipProperty::defaultSpacing());
 TEnv::DoubleVar BrushTipRotation("InknpaintBrushTipRotation", 0);
 TEnv::IntVar BrushTipAutoRotate("InknpaintBrushTipAutoRotate", 1);
 TEnv::IntVar BrushTipFlipHorizontal("InknpaintBrushTipFlipHorizontal", 0);
@@ -2877,7 +2878,8 @@ void ToonzRasterBrushTool::loadPreset() {
     m_sizeStylusProperty.setTiltEnabled(preset.m_tilt);
     m_sizeStylusProperty.setTiltCurve(preset.m_tiltCurve);
 
-    m_brushTip.setSpacing(preset.m_spacing);
+    m_brushTip.setSpacing(TBrushTipProperty::storedSpacing(
+        preset.m_spacing, preset.m_brushTipId != DEFAULTBRUSHTIPID));
     m_brushTip.setRotation(preset.m_rotation);
     m_brushTip.setAutoRotate(preset.m_autoRotate);
     m_brushTip.setFlipHorizontal(preset.m_flipH);
@@ -3110,7 +3112,7 @@ BrushData::BrushData()
     , m_tilt(false)
     , m_opressure(false)
     , m_otilt(false)
-    , m_spacing(0.12)
+    , m_spacing(TBrushTipProperty::defaultSpacing())
     , m_rotation(0)
     , m_autoRotate(true)
     , m_flipH(false)
@@ -3138,7 +3140,7 @@ BrushData::BrushData(const std::wstring &name)
     , m_tilt(false)
     , m_opressure(false)
     , m_otilt(false)
-    , m_spacing(0.12)
+    , m_spacing(TBrushTipProperty::defaultSpacing())
     , m_rotation(0)
     , m_autoRotate(true)
     , m_flipH(false)

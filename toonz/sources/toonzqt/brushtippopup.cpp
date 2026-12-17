@@ -1,5 +1,7 @@
 #include "toonzqt/brushtippopup.h"
 
+#include "tproperty.h"
+
 #include "toonz/toonzfolders.h"
 
 #include "tsystem.h"
@@ -204,8 +206,8 @@ BrushTipPopup::BrushTipPopup(QWidget *parent)
 
   m_spacingLabel = new QLabel(tr("Spacing:"));
   m_spacing      = new DVGui::DoubleField(this, true);
-  m_spacing->setRange(0.02, 25.0);
-  m_spacing->setValue(0.12); // Default value
+  m_spacing->setRange(0.01, 25.0);
+  m_spacing->setValue(TBrushTipProperty::defaultSpacing());
 
   m_rotationLabel = new QLabel(tr("Rotation:"));
   m_rotation      = new DVGui::DoubleField(this, true);

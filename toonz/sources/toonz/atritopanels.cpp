@@ -71,6 +71,19 @@ TPaletteHandle *paletteHandle() {
   return TApp::instance()->getPaletteController()->getCurrentPalette();
 }
 
+// paletteHandle() only mirrors the palette being edited: good for reading and
+// for listening, but a color chosen on it is undone by the palette that owns
+// it. Whoever selects, creates or edits a color must use this one.
+TPaletteHandle *paletteOwner() {
+  PaletteController *controller = TApp::instance()->getPaletteController();
+  TPaletteHandle *level         = controller->getCurrentLevelPalette();
+  TPaletteHandle *cleanup       = controller->getCurrentCleanupPalette();
+  TPalette *shown               = controller->getCurrentPalette()->getPalette();
+  return shown && shown != level->getPalette() && shown == cleanup->getPalette()
+             ? cleanup
+             : level;
+}
+
 QSettings &atritoSettings() {
   static QSettings settings(
       (ToonzFolder::getMyModuleDir() + "atrito.ini").getQString(),
@@ -1075,7 +1088,7 @@ protected:
   void mouseReleaseEvent(QMouseEvent *) override {
     if (!m_drag) return;
     m_drag                = 0;
-    TPaletteHandle *handle = paletteHandle();
+    TPaletteHandle *handle = paletteOwner();
     TColorStyle *style     = handle->getStyle();
     if (!style || !(style->getMainColor() != m_oldColor)) return;
     TUndoManager::manager()->add(new ColorUndo(
@@ -1092,7 +1105,7 @@ private:
       m_v = 1 - qBound(0.0, (pos.y() - a.y()) / (double)(a.height() - 1), 1.0);
     } else
       m_h = qBound(0.0, (pos.y() - a.y()) / (double)(a.height() - 1), 0.9999);
-    TPaletteHandle *handle = paletteHandle();
+    TPaletteHandle *handle = paletteOwner();
     TColorStyle *style     = handle->getStyle();
     if (!style) return;
     const QColor color = QColor::fromHsvF(m_h, m_s, m_v);
@@ -1201,7 +1214,7 @@ protected:
   void mousePressEvent(QMouseEvent *e) override {
     const int i = at(e->pos());
     if (i < 0) return;
-    TPaletteHandle *handle = paletteHandle();
+    TPaletteHandle *handle = paletteOwner();
     if (m_styles[i] < 0) {
       if (e->button() != Qt::LeftButton) return;
       TPalette *palette = handle->getPalette();
@@ -1255,7 +1268,7 @@ protected:
 
 private:
   void rename(int styleId) {
-    TPaletteHandle *handle = paletteHandle();
+    TPaletteHandle *handle = paletteOwner();
     handle->setStyleIndex(styleId);
     TColorStyle *style = handle->getStyle();
     if (!style) return;

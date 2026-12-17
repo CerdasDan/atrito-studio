@@ -620,7 +620,7 @@ public:
   TBrushTipProperty(const std::string &name)
       : TProperty(name)
       , m_brushTip(0)
-      , m_spacing(0.12)
+      , m_spacing(defaultSpacing())
       , m_rotation(0)
       , m_autoRotate(true)
       , m_flipH(false)
@@ -628,6 +628,18 @@ public:
       , m_scatter(0) {}
 
   TProperty *clone() const override { return new TBrushTipProperty(*this); }
+
+  //! Distance between two stamps of the tip, relative to its size. Close enough
+  //! for pointed tips to leave an even line instead of a row of corners.
+  static double defaultSpacing() { return 0.03; }
+
+  //! Spacing to use for a stored brush: the former defaults (or a value kept
+  //! without any tip) were never chosen by the user.
+  static double storedSpacing(double spacing, bool hasTip) {
+    const double formerDefault = 0.12;
+    const double gap           = spacing - formerDefault;
+    return !hasTip || (gap < 1e-6 && gap > -1e-6) ? defaultSpacing() : spacing;
+  }
 
   std::string getValueAsString() override { return "-"; }
   void setValue(const std::wstring &value) {}
