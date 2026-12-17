@@ -1,6 +1,7 @@
 
 
 #include "xsheetdragtool.h"
+#include "atritobranding.h"
 
 // Tnz6 includes
 #include "xsheetviewer.h"
@@ -495,7 +496,7 @@ public:
     int r0       = m_row + m_rowCount - count;
     int r1       = m_row + m_rowCount - 1;
     for (int c = 0; c < m_colCount; c++) {
-      TXshColumn *column = xsh->getColumn(c);
+      TXshColumn *column = xsh->getColumn(m_col + c);
       if (column && column->getFolderColumn()) continue;
       bool isSoundColumn     = (column && column->getSoundColumn());
       bool isSoundTextColumn = (column && column->getSoundTextColumn());
@@ -507,7 +508,7 @@ public:
       } else
         xsh->shiftMarkers(r0, col, count);
       int r;
-      TXshCell prevCell = xsh->getCell(r0, c);
+      TXshCell prevCell = xsh->getCell(r0 - 1, col);
       for (r = r0; r <= r1; r++) {
         int k         = (r - m_row) * m_colCount + c;
         TXshCell cell = m_cells[k];
@@ -788,7 +789,7 @@ public:
 // LevelExtenderTool
 //-----------------------------------------------------------------------------
 
-class LevelExtenderTool final : public XsheetGUI::DragTool {
+class LevelExtenderTool : public XsheetGUI::DragTool {
   int m_colCount;
   int m_rowCount;
   int m_c0, m_r0, m_r1;
@@ -1027,6 +1028,71 @@ public:
     m_undo = 0;
   }
 };
+
+//-----------------------------------------------------------------------------
+
+// Atrito Studio: the end of a drawing follows the pointer to the nearest frame
+// boundary, so it never jumps when the drag starts. Without a drag it is a
+// plain click on the frame.
+
+class DrawingEdgeTool final : public LevelExtenderTool {
+  QPoint m_pressPos, m_pos;
+  int m_pressRow;
+  bool m_dragged;
+
+  CellPosition edgeAt(const QPoint &pos) {
+    const int half = getViewer()->rowToFrameAxis(1) / 2;
+    return getViewer()->xyToPosition(pos + QPoint(half, 0));
+  }
+
+public:
+  DrawingEdgeTool(XsheetViewer *viewer)
+      : LevelExtenderTool(viewer, true), m_pressRow(0), m_dragged(false) {}
+
+  void onClick(const QMouseEvent *event) override {
+    m_pressPos = m_pos = event->pos();
+    m_pressRow         = getViewer()->xyToPosition(m_pressPos).frame();
+    int r0, c0, r1, c1;
+    getViewer()->getCellSelection()->getSelectedCells(r0, c0, r1, c1);
+    LevelExtenderTool::onClick(CellPosition(r1 + 1, c1));
+  }
+  void onDrag(const QMouseEvent *event) override {
+    m_pos = event->pos();
+    if (!m_dragged && std::abs(m_pos.x() - m_pressPos.x()) < 3) return;
+    m_dragged = true;
+    LevelExtenderTool::onDrag(edgeAt(m_pos));
+  }
+  void onRelease(const QMouseEvent *event) override {
+    LevelExtenderTool::onRelease(edgeAt(event->pos()));
+    if (!m_dragged) getViewer()->setCurrentRow(m_pressRow);
+    refreshCellsArea();
+  }
+
+  // how long the drawing lasts, next to the pointer
+  void drawCellsArea(QPainter &p) override {
+    if (!m_dragged) return;
+    int r0, c0, r1, c1;
+    getViewer()->getCellSelection()->getSelectedCells(r0, c0, r1, c1);
+    const int count    = r1 - r0 + 1;
+    const QString text = count == 1 ? QObject::tr("1 quadro")
+                                    : QObject::tr("%1 quadros").arg(count);
+    const int y =
+        getViewer()->positionToXY(CellPosition(0, std::max(c0, c1))).y();
+    p.save();
+    p.setFont(Atrito::textFont(13));
+    QRect box = p.fontMetrics().boundingRect(text).adjusted(-7, -3, 7, 3);
+    box.moveTopLeft(QPoint(getViewer()->rowToFrameAxis(r1 + 1) + 10, y + 3));
+    p.fillRect(box, QColor(0xed, 0xff, 0x00));
+    p.setPen(Qt::black);
+    p.drawText(box, Qt::AlignCenter, text);
+    p.restore();
+  }
+};
+
+XsheetGUI::DragTool *XsheetGUI::DragTool::makeDrawingEdgeTool(
+    XsheetViewer *viewer) {
+  return new DrawingEdgeTool(viewer);
+}
 
 //-----------------------------------------------------------------------------
 

@@ -4192,7 +4192,24 @@ void CellArea::mousePressEvent(QMouseEvent *event) {
       }
     }
 
-    if (m_levelExtenderRect.contains(pos.x, pos.y)) {
+    const DrawingEdge edge = event->modifiers() == Qt::NoModifier
+                                 ? drawingEdgeAt(event->pos())
+                                 : DrawingEdge();
+    if (edge.isValid()) {
+      m_viewer->getKeyframeSelection()->selectNone();
+      // the cells already selected together keep being resized together
+      int s0, sc0, s1, sc1;
+      m_viewer->getCellSelection()->getSelectedCells(s0, sc0, s1, sc1);
+      if (s1 != edge.m_r1 || edge.m_col < sc0 || edge.m_col > sc1 ||
+          m_viewer->getCellSelection()->isEmpty())
+        m_viewer->getCellSelection()->selectCells(edge.m_r0, edge.m_col,
+                                                  edge.m_r1, edge.m_col);
+      m_viewer->getCellSelection()->makeCurrent();
+      TApp::instance()->getCurrentSelection()->notifySelectionChanged();
+      m_viewer->setCurrentColumn(edge.m_col);
+      grabEdge(edge);
+      setDragTool(XsheetGUI::DragTool::makeDrawingEdgeTool(m_viewer));
+    } else if (m_levelExtenderRect.contains(pos.x, pos.y)) {
       m_viewer->getKeyframeSelection()->selectNone();
       if (event->modifiers() & Qt::ControlModifier)
         setDragTool(
@@ -4444,6 +4461,14 @@ void CellArea::mouseMoveEvent(QMouseEvent *event) {
 
   m_tooltip.clear();
   m_tooltipCell = TXshCell();
+
+  const DrawingEdge edge = drawingEdgeAt(pos);
+  setHighlightedEdge(edge);
+  if (edge.isValid()) {
+    m_tooltip = tr("Arraste para o desenho durar mais ou menos");
+    if (updateViewer) update();
+    return;
+  }
 
   TStageObject *pegbar = xsh->getStageObject(m_viewer->getObjectId(col));
   int k0, k1;
@@ -4814,6 +4839,8 @@ void CellArea::dropEvent(QDropEvent *e) {
 
 bool CellArea::event(QEvent *event) {
   QEvent::Type type = event->type();
+  if (type == QEvent::Leave && !getDragTool())
+    setHighlightedEdge(DrawingEdge());
   if (type == QEvent::ToolTip) {
     if (!m_tooltip.isEmpty()) {
       if (m_tooltipCell != TXshCell()) {

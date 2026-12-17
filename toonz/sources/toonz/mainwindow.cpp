@@ -2026,9 +2026,9 @@ void MainWindow::defineActions() {
                        "leave_group");
   createMenuEditAction(MI_SendBack, QT_TR_NOOP("&Move to Back"), "Ctrl+[",
                        "move_to_back");
-  createMenuEditAction(MI_SendBackward, QT_TR_NOOP("&Move Back One"), "[",
+  createMenuEditAction(MI_SendBackward, QT_TR_NOOP("&Move Back One"), "",
                        "move_back_one");
-  createMenuEditAction(MI_BringForward, QT_TR_NOOP("&Move Forward One"), "]",
+  createMenuEditAction(MI_BringForward, QT_TR_NOOP("&Move Forward One"), "",
                        "move_forward_one");
   createMenuEditAction(MI_BringToFront, QT_TR_NOOP("&Move to Front"), "Ctrl+]",
                        "move_to_front");
@@ -2202,20 +2202,20 @@ void MainWindow::defineActions() {
                         "new_folder_paint_layer",
                         tr("Cria uma camada de pintura fora das pastas."));
   createMenuCellsAction(
-      MI_NewDrawing, QT_TR_NOOP("Desenho novo"), "", "add_cell",
+      MI_NewDrawing, QT_TR_NOOP("Desenho novo"), "D", "add_cell",
       tr("Cria um desenho em branco no quadro atual. Se já houver um, ele vai "
          "para o quadro seguinte."));
   createMenuCellsAction(
-      MI_DuplicateDrawing, QT_TR_NOOP("Duplicar desenho"), "",
+      MI_DuplicateDrawing, QT_TR_NOOP("Duplicar desenho"), "Shift+D",
       "duplicate_drawing",
       tr("Copia o desenho atual para um desenho novo, em todas as camadas da "
          "pasta."));
   createMenuCellsAction(
-      MI_HoldLonger, QT_TR_NOOP("Segurar mais 1 quadro"), "", "hold_longer",
+      MI_HoldLonger, QT_TR_NOOP("Segurar mais 1 quadro"), "W", "hold_longer",
       tr("O desenho deste quadro fica na tela por mais um quadro. Os seguintes "
          "andam para frente."));
   createMenuCellsAction(
-      MI_HoldShorter, QT_TR_NOOP("Segurar menos 1 quadro"), "", "hold_shorter",
+      MI_HoldShorter, QT_TR_NOOP("Segurar menos 1 quadro"), "Q", "hold_shorter",
       tr("O desenho deste quadro fica na tela por um quadro a menos. Os "
          "seguintes andam para trás."));
   createToggle(
@@ -2353,16 +2353,16 @@ void MainWindow::defineActions() {
                         "add_cell");
   createMenuCellsAction(MI_StopFrameHold, QT_TR_NOOP("&Stop Frame Hold"), "",
                         "stop_frame_hold");
-  createMenuCellsAction(MI_Duplicate, QT_TR_NOOP("&Duplicate Drawing  "), "D",
+  createMenuCellsAction(MI_Duplicate, QT_TR_NOOP("&Duplicate Drawing  "), "",
                         "duplicate_drawing");
   createMenuCellsAction(MI_Autorenumber, QT_TR_NOOP("&Autorenumber"), "",
                         "renumber");
   createMenuCellsAction(MI_CloneLevel, QT_TR_NOOP("&Clone Cells"), "",
                         "clone_cells");
   createMenuCellsAction(MI_DrawingSubForward,
-                        QT_TR_NOOP("Drawing Substitution Forward"), "W");
+                        QT_TR_NOOP("Drawing Substitution Forward"), "Shift+W");
   createMenuCellsAction(MI_DrawingSubBackward,
-                        QT_TR_NOOP("Drawing Substitution Backward"), "Q");
+                        QT_TR_NOOP("Drawing Substitution Backward"), "Shift+Q");
   createMenuCellsAction(MI_DrawingSubGroupForward,
                         QT_TR_NOOP("Similar Drawing Substitution Forward"),
                         "Alt+W");
@@ -2397,7 +2397,7 @@ void MainWindow::defineActions() {
 
   createToggle(MI_Link, QT_TR_NOOP("Link Flipbooks"), "",
                LinkToggleAction ? 1 : 0, MenuPlayCommandType, "flipbook_link");
-  createMenuPlayAction(MI_Play, QT_TR_NOOP("Play"), "P", "play");
+  createMenuPlayAction(MI_Play, QT_TR_NOOP("Play"), "R", "play");
   createMenuPlayAction(MI_ShortPlay, QT_TR_NOOP("Short Play"), "Alt+P");
   createMenuPlayAction(MI_Loop, QT_TR_NOOP("Loop"), "L", "loop");
   createMenuPlayAction(MI_PingPong, QT_TR_NOOP("Ping Pong"), "", "pingpong");
@@ -2406,13 +2406,13 @@ void MainWindow::defineActions() {
                        "framefirst");
   createMenuPlayAction(MI_LastFrame, QT_TR_NOOP("Last Frame"), "Alt+.",
                        "framelast");
-  createMenuPlayAction(MI_PrevFrame, QT_TR_NOOP("Previous Frame"), "Shift+,",
+  createMenuPlayAction(MI_PrevFrame, QT_TR_NOOP("Previous Frame"), ",",
                        "frameprev");
-  createMenuPlayAction(MI_NextFrame, QT_TR_NOOP("Next Frame"), "Shift+.",
+  createMenuPlayAction(MI_NextFrame, QT_TR_NOOP("Next Frame"), ".",
                        "framenext");
-  createMenuPlayAction(MI_NextDrawing, QT_TR_NOOP("Next Drawing"), ".",
+  createMenuPlayAction(MI_NextDrawing, QT_TR_NOOP("Next Drawing"), "S",
                        "next_drawing");
-  createMenuPlayAction(MI_PrevDrawing, QT_TR_NOOP("Previous Drawing"), ",",
+  createMenuPlayAction(MI_PrevDrawing, QT_TR_NOOP("Previous Drawing"), "A",
                        "prev_drawing");
   createMenuPlayAction(MI_NextStep, QT_TR_NOOP("Next Step"), "", "nextstep");
   createMenuPlayAction(MI_PrevStep, QT_TR_NOOP("Previous Step"), "",
@@ -2535,7 +2535,7 @@ void MainWindow::defineActions() {
                  "view_vector_as_raster");
 //  else
 //    RasterizePliToggleAction = 0;
-  createToggle(MI_ToggleLightTable, QT_TR_NOOP("Light Table"), "", false,
+  createToggle(MI_ToggleLightTable, QT_TR_NOOP("Light Table"), "Shift+F", false,
                MenuViewCommandType, "light_table");
   createToggle(MI_CurrentDrawingOnTop, QT_TR_NOOP("Current Drawing On Top"), "", false,
                MenuViewCommandType, "current_on_top");
@@ -2716,7 +2716,7 @@ void MainWindow::defineActions() {
                              QT_TR_NOOP("Show/Hide Camera Column"), "");
   createRightClickMenuAction(MI_ToggleOpenCloseFolder,
                              QT_TR_NOOP("Open/Close Folder"), "");
-  createRightClickMenuAction(MI_SetKeyframes, QT_TR_NOOP("&Set Key"), "Z",
+  createRightClickMenuAction(MI_SetKeyframes, QT_TR_NOOP("&Set Key"), "Shift+Z",
                              "set_key");
   createRightClickMenuAction(MI_SetRestKeyframes, QT_TR_NOOP("&Set Rest Key"),
                              "", "rest_key");
@@ -2742,7 +2742,7 @@ void MainWindow::defineActions() {
                HiddenCommandType);
 
   createRightClickMenuAction(MI_BlendColors, QT_TR_NOOP("&Blend colors"), "");
-  createToggle(MI_OnionSkin, QT_TR_NOOP("Onion Skin Toggle"), "/", false,
+  createToggle(MI_OnionSkin, QT_TR_NOOP("Onion Skin Toggle"), "F", false,
                RightClickMenuCommandType, "onionskin_toggle");
   createToggle(MI_ZeroThick, QT_TR_NOOP("Zero Thick Lines"), "Shift+/", false,
                RightClickMenuCommandType, "zero_thick_lines");
@@ -2918,19 +2918,19 @@ void MainWindow::defineActions() {
 
   // Tools
 
-  createToolAction(T_Edit, "animate", QT_TR_NOOP("Animate Tool"), "A",
+  createToolAction(T_Edit, "animate", QT_TR_NOOP("Animate Tool"), "K",
                    tr("Animate Tool: Modifies the position, rotation and size "
                       "of the current column"));
   createToolAction(
-      T_Selection, "selection", QT_TR_NOOP("Selection Tool"), "S",
+      T_Selection, "selection", QT_TR_NOOP("Selection Tool"), "M",
       tr("Selection Tool: Select parts of your image to transform it."));
   createToolAction(T_Brush, "brush", QT_TR_NOOP("Brush Tool"), "B",
                    tr("Brush Tool: Draws in the work area freehand"));
-  createToolAction(T_Geometric, "geometric", QT_TR_NOOP("Geometry Tool"), "G",
+  createToolAction(T_Geometric, "geometric", QT_TR_NOOP("Geometry Tool"), "U",
                    tr("Geometry Tool: Draws geometric shapes"));
-  createToolAction(T_Type, "type", QT_TR_NOOP("Type Tool"), "Y",
+  createToolAction(T_Type, "type", QT_TR_NOOP("Type Tool"), "T",
                    tr("Type Tool: Adds text"));
-  createToolAction(T_Fill, "fill", QT_TR_NOOP("Fill Tool"), "F",
+  createToolAction(T_Fill, "fill", QT_TR_NOOP("Fill Tool"), "G",
                    tr("Fill Tool: Fills drawing areas with the current style"));
   createToolAction(
       T_PaintBrush, "paintbrush", QT_TR_NOOP("Smart Raster Paint Tool"), "",
@@ -2938,19 +2938,19 @@ void MainWindow::defineActions() {
   createToolAction(T_Eraser, "eraser", QT_TR_NOOP("Eraser Tool"), "E",
                    tr("Eraser Tool: Erases lines and areas"));
   createToolAction(
-      T_Tape, "tape", QT_TR_NOOP("Tape Tool"), "T",
+      T_Tape, "tape", QT_TR_NOOP("Tape Tool"), "Y",
       tr("Tape Tool: Closes gaps in raster, joins edges in vector"));
   createToolAction(T_StylePicker, "stylepicker",
-                   QT_TR_NOOP("Style Picker Tool"), "K",
+                   QT_TR_NOOP("Style Picker Tool"), "I",
                    tr("Style Picker: Selects style on current drawing"));
   createToolAction(
-      T_RGBPicker, "rgbpicker", QT_TR_NOOP("RGB Picker Tool"), "R",
+      T_RGBPicker, "rgbpicker", QT_TR_NOOP("RGB Picker Tool"), "Shift+I",
       tr("RGB Picker: Picks color on screen and applies to current style"));
   createToolAction(T_ControlPointEditor, "controlpointeditor",
                    QT_TR_NOOP("Control Point Editor Tool"), "C",
                    tr("Control Point Editor: Modifies vector lines by editing "
                       "its control points"));
-  createToolAction(T_Pinch, "pinch", QT_TR_NOOP("Pinch Tool"), "M",
+  createToolAction(T_Pinch, "pinch", QT_TR_NOOP("Pinch Tool"), "",
                    tr("Pinch Tool: Pulls vector drawings"));
   createToolAction(T_Pump, "pump", QT_TR_NOOP("Pump Tool"), "",
                    tr("Pump Tool: Changes vector thickness"));
@@ -2973,9 +2973,9 @@ void MainWindow::defineActions() {
   createToolAction(T_Hook, "hook", QT_TR_NOOP("Hook Tool"), "O",
                    tr("Hook Tool: Create reference points to aid in movement "
                       "or to link other objects by them"));
-  createToolAction(T_Zoom, "zoom", QT_TR_NOOP("Zoom Tool"), "Shift+Space",
+  createToolAction(T_Zoom, "zoom", QT_TR_NOOP("Zoom Tool"), "Ctrl+Space",
                    tr("Zoom Tool: Zooms viewer"));
-  createToolAction(T_Rotate, "rotate", QT_TR_NOOP("Rotate Tool"), "Ctrl+Space",
+  createToolAction(T_Rotate, "rotate", QT_TR_NOOP("Rotate Tool"), "Shift+Space",
                    tr("Rotate Tool: Rotate the viewer"));
   createToolAction(T_Hand, "hand", QT_TR_NOOP("Hand Tool"), "Space",
                    tr("Hand Tool: Pans the workspace"));
@@ -3210,13 +3210,13 @@ void MainWindow::defineActions() {
                           "", "");
 
   createToolOptionsAction("A_IncreaseMaxBrushThickness",
-                          QT_TR_NOOP("Brush size - Increase max"), "I");
+                          QT_TR_NOOP("Brush size - Increase max"), "]");
   createToolOptionsAction("A_DecreaseMaxBrushThickness",
-                          QT_TR_NOOP("Brush size - Decrease max"), "U");
+                          QT_TR_NOOP("Brush size - Decrease max"), "[");
   createToolOptionsAction("A_IncreaseMinBrushThickness",
-                          QT_TR_NOOP("Brush size - Increase min"), "J");
+                          QT_TR_NOOP("Brush size - Increase min"), "");
   createToolOptionsAction("A_DecreaseMinBrushThickness",
-                          QT_TR_NOOP("Brush size - Decrease min"), "H");
+                          QT_TR_NOOP("Brush size - Decrease min"), "");
   createToolOptionsAction("A_IncreaseBrushHardness",
                           QT_TR_NOOP("Brush hardness - Increase"), "");
   createToolOptionsAction("A_DecreaseBrushHardness",
@@ -3425,13 +3425,13 @@ void MainWindow::defineActions() {
   createViewerAction(V_ZoomIn, QT_TR_NOOP("Zoom In"), "+");
   createViewerAction(V_ZoomOut, QT_TR_NOOP("Zoom Out"), "-");
   createViewerAction(V_ViewReset, QT_TR_NOOP("Reset View"), "Alt+0");
-  createViewerAction(V_ZoomFit, QT_TR_NOOP("Fit to Window"), "Alt+9");
+  createViewerAction(V_ZoomFit, QT_TR_NOOP("Fit to Window"), "Ctrl+0");
   createViewerAction(V_ZoomReset, QT_TR_NOOP("Reset Zoom"), "");
   createViewerAction(V_RotateReset, QT_TR_NOOP("Reset Rotation"), "");
   createViewerAction(V_PositionReset, QT_TR_NOOP("Reset Position"), "");
 
   createViewerAction(V_ActualPixelSize, QT_TR_NOOP("Actual Pixel Size"), "N");
-  createViewerAction(V_FlipX, QT_TR_NOOP("Flip Viewer Horizontally"), "");
+  createViewerAction(V_FlipX, QT_TR_NOOP("Flip Viewer Horizontally"), "H");
   createViewerAction(V_FlipY, QT_TR_NOOP("Flip Viewer Vertically"), "");
   createViewerAction(V_ShowHideFullScreen, QT_TR_NOOP("Show//Hide Full Screen"),
                      "Alt+F");

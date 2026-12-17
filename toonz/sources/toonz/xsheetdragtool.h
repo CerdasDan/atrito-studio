@@ -48,6 +48,8 @@ public:
 
   static DragTool *makeSelectionTool(XsheetViewer *viewer);
   static DragTool *makeLevelMoverTool(XsheetViewer *viewer);
+  //! Atrito Studio: drags the end of a drawing in the timeline
+  static DragTool *makeDrawingEdgeTool(XsheetViewer *viewer);
   static DragTool *makeLevelExtenderTool(XsheetViewer *viewer,
                                          bool insert = true,
                                          bool invert = false);

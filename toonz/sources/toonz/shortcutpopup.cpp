@@ -759,6 +759,7 @@ void ShortcutPopup::buildPresets() {
   m_presetChoiceCB->clear();
 
   m_presetChoiceCB->addItem("", QString(""));
+  m_presetChoiceCB->addItem("Atrito Studio", QString("defatrito"));
   m_presetChoiceCB->addItem("Tahoma2D", QString("deftahoma2d"));
   // m_presetChoiceCB->addItem("RETAS PaintMan", QString("otretas"));
   m_presetChoiceCB->addItem("Toon Boom Harmony", QString("otharmony"));

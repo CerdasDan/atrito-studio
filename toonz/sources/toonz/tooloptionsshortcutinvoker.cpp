@@ -1,3 +1,4 @@
+#include <cmath>
 #include "tooloptionsshortcutinvoker.h"
 
 #include "tapp.h"
@@ -159,13 +160,28 @@ void ToolOptionShortcutConnector::visit(TEnumProperty* p) {
 }
 
 //=============================================================================
+// Atrito Studio: the bigger the brush, the bigger the step, over round sizes
+//-----------------------------------------------------------------------------
+
+namespace {
+double biggerSize(double v) {
+  const int step = v < 10 ? 1 : v < 30 ? 2 : v < 60 ? 5 : v < 200 ? 10 : 20;
+  return (std::floor(v / step + 1e-6) + 1) * step;
+}
+double smallerSize(double v) {
+  const int step = v <= 10 ? 1 : v <= 30 ? 2 : v <= 60 ? 5 : v <= 200 ? 10 : 20;
+  return (std::ceil(v / step - 1e-6) - 1) * step;
+}
+}  // namespace
+
+//=============================================================================
 
 void DoubleWorker::increase(double step) {
   // ignore if it is not the current tool
   if (TApp::instance()->getCurrentTool()->getTool() != m_tool) return;
   TDoubleProperty::Range range = m_property->getRange();
   double value                 = m_property->getValue();
-  value += step;
+  value = step == 1 ? biggerSize(value) : value + step;
   if (value > range.second) value = range.second;
   m_property->setValue(value);
   ToolOptionsShortcutInvoker::instance()->notifyTool(m_tool, m_property);
@@ -183,7 +199,7 @@ void DoubleWorker::decrease(double step) {
   if (TApp::instance()->getCurrentTool()->getTool() != m_tool) return;
   TDoubleProperty::Range range = m_property->getRange();
   double value                 = m_property->getValue();
-  value -= step;
+  value = step == 1 ? smallerSize(value) : value - step;
   if (value < range.first) value = range.first;
   m_property->setValue(value);
   ToolOptionsShortcutInvoker::instance()->notifyTool(m_tool, m_property);
@@ -201,7 +217,7 @@ void DoublePairWorker::increaseMaxValue() {
   if (TApp::instance()->getCurrentTool()->getTool() != m_tool) return;
   TDoublePairProperty::Value value = m_property->getValue();
   TDoublePairProperty::Range range = m_property->getRange();
-  value.second += 1;
+  value.second = biggerSize(value.second);
   if (value.second > range.second) value.second = range.second;
   m_property->setValue(value);
   ToolOptionsShortcutInvoker::instance()->notifyTool(m_tool, m_property);
@@ -214,7 +230,7 @@ void DoublePairWorker::decreaseMaxValue() {
   // ignore if it is not the current tool
   if (TApp::instance()->getCurrentTool()->getTool() != m_tool) return;
   TDoublePairProperty::Value value = m_property->getValue();
-  value.second -= 1;
+  value.second = smallerSize(value.second);
   if (value.second < value.first) value.second = value.first;
   m_property->setValue(value);
   ToolOptionsShortcutInvoker::instance()->notifyTool(m_tool, m_property);
@@ -255,7 +271,7 @@ void IntPairWorker::increaseMaxValue() {
   if (TApp::instance()->getCurrentTool()->getTool() != m_tool) return;
   TIntPairProperty::Value value = m_property->getValue();
   TIntPairProperty::Range range = m_property->getRange();
-  value.second += 1;
+  value.second = biggerSize(value.second);
 
   // a "cross-like shape" of the brush size = 3 is hard to use. so skip it
   if (value.second == 3 && m_tool->isPencilModeActive()) value.second += 1;
@@ -272,7 +288,7 @@ void IntPairWorker::decreaseMaxValue() {
   // ignore if it is not the current tool
   if (TApp::instance()->getCurrentTool()->getTool() != m_tool) return;
   TIntPairProperty::Value value = m_property->getValue();
-  value.second -= 1;
+  value.second = smallerSize(value.second);
 
   // a "cross-like shape" of the brush size = 3 is hard to use. so skip it
   if (value.second == 3 && m_tool->isPencilModeActive()) value.second -= 1;
@@ -317,7 +333,7 @@ void IntWorker::increase() {
   if (TApp::instance()->getCurrentTool()->getTool() != m_tool) return;
   TIntProperty::Range range = m_property->getRange();
   int value                 = m_property->getValue();
-  value += 1;
+  value = biggerSize(value);
 
   // a "cross-like shape" of the brush size = 3 is hard to use. so skip it
   if (value == 3 && m_tool->isPencilModeActive()) value += 1;
@@ -335,7 +351,7 @@ void IntWorker::decrease() {
   if (TApp::instance()->getCurrentTool()->getTool() != m_tool) return;
   TIntProperty::Range range = m_property->getRange();
   double value              = m_property->getValue();
-  value -= 1;
+  value = smallerSize(value);
 
   // a "cross-like shape" of the brush size = 3 is hard to use. so skip it
   if (value == 3 && m_tool->isPencilModeActive()) value -= 1;

@@ -4,6 +4,7 @@
 // drawings; open, it lists them.
 // The vertical xsheet keeps the look and the code of Tahoma2D.
 
+#include <algorithm>
 #include "atritotimeline.h"
 #include "atritobranding.h"
 #include "atritowidgets.h"
@@ -161,6 +162,69 @@ int XsheetViewer::getRowLayer(int col) const {
 // CellArea
 //-----------------------------------------------------------------------------
 
+// The end of a drawing can be grabbed from both sides of the line where it
+// ends, in any layer, selected or not.
+
+XsheetGUI::CellArea::DrawingEdge XsheetGUI::CellArea::drawingEdgeAt(
+    const QPoint &pos) const {
+  DrawingEdge edge;
+  if (m_viewer->orientation()->isVerticalTimeline() ||
+      Preferences::instance()->getDragCellsBehaviour() == 2)
+    return edge;
+  const CellPosition cell = m_viewer->xyToPosition(pos);
+  TXsheet *xsh            = m_viewer->getXsheet();
+  const int col           = cell.layer();
+  TXshColumn *column      = col < 0 ? 0 : xsh->getColumn(col);
+  if (!column || column->isLocked() || !column->getLevelColumn()) return edge;
+
+  // keys have their own handles, in the lower part of the row
+  const int width = m_viewer->rowToFrameAxis(1);
+  const int line  = m_viewer->rowToFrameAxis(cell.frame());
+  const int after = std::min(6, width / 4), before = std::min(10, width * 2 / 5);
+  int last = -1;
+  if (pos.x() - line < after)
+    last = cell.frame() - 1;
+  else if (line + width - pos.x() <= before)
+    last = cell.frame();
+  if (last < 0 || last >= xsh->getFrameCount()) return edge;
+
+  const TXshCell drawing = xsh->getCell(last, col);
+  if (!isDrawing(drawing) || (last + 1 < xsh->getFrameCount() &&
+                              xsh->getCell(last + 1, col) == drawing))
+    return edge;
+  int first = last;
+  while (first > 0 && xsh->getCell(first - 1, col) == drawing) first--;
+  edge.m_r0  = first;
+  edge.m_r1  = last;
+  edge.m_col = col;
+  return edge;
+}
+
+// Once the drag starts the timings differ, so who follows is decided before
+
+void XsheetGUI::CellArea::grabEdge(const DrawingEdge &edge) {
+  m_edge = edge;
+  m_edgeFollowers.clear();
+  TXsheet *xsh     = m_viewer->getXsheet();
+  const int folder = AnimationFolder::getFolder(xsh, edge.m_col);
+  if (folder < 0 || AnimationFolder::isLoose(xsh, edge.m_col)) return;
+  m_edgeFollowers.push_back(folder);
+  for (int layer : AnimationFolder::getLayers(xsh, folder))
+    if (!AnimationFolder::isLoose(xsh, layer)) m_edgeFollowers.push_back(layer);
+}
+
+void XsheetGUI::CellArea::setHighlightedEdge(const DrawingEdge &edge) {
+  if (edge.isValid())
+    setCursor(Qt::SplitHCursor);
+  else if (m_edge.isValid())
+    unsetCursor();
+  if (edge == m_edge) return;
+  m_edge = edge;
+  update();
+}
+
+//-----------------------------------------------------------------------------
+
 void XsheetGUI::CellArea::drawTimeline(QPainter &p, const QRect &toBeUpdated) {
   TXsheet *xsh         = m_viewer->getXsheet();
   const Orientation *o = m_viewer->orientation();
@@ -219,6 +283,11 @@ void XsheetGUI::CellArea::drawTimeline(QPainter &p, const QRect &toBeUpdated) {
       source = column->isAnimationFolder()
                    ? AnimationFolder::getTimingLayer(xsh, col)
                    : -1;
+    // while the end of a drawing is dragged, the whole folder shows the result
+    if (getDragTool() && m_edge.isValid() &&
+        std::find(m_edgeFollowers.begin(), m_edgeFollowers.end(), col) !=
+            m_edgeFollowers.end())
+      source = m_edge.m_col;
     TXshCellColumn *cells =
         source >= 0 ? xsh->getColumn(source)->getCellColumn() : 0;
     if (!cells) continue;
@@ -277,6 +346,21 @@ void XsheetGUI::CellArea::drawTimeline(QPainter &p, const QRect &toBeUpdated) {
         p.drawText(box.adjusted(-1, 0, 1, 0),
                    Qt::AlignCenter | Qt::TextSingleLine, number);
 
+      // the handle that changes how long the drawing lasts
+      const bool hot = m_edge.isValid() && m_edge.m_r1 == end - 1 &&
+                       fan->getShownColumn(m_edge.m_col) == col;
+      if (!getDragTool() && (hot || strip.width() >= boxWidth + 16)) {
+        const QRect handle(strip.right() - 8, strip.top(), 9, strip.height());
+        p.fillRect(handle, hot ? Yellow : color);
+        if (hot) {
+          p.setPen(QPen(Qt::black, 1));
+          p.drawRect(handle.adjusted(0, 0, -1, -1));
+        }
+        for (int i = 0; i < 2; i++)
+          p.fillRect(handle.x() + 3 + 2 * i, handle.center().y() - 4, 1, 9,
+                     Qt::black);
+      }
+
       row = end;
     }
 
@@ -307,7 +391,11 @@ void XsheetGUI::CellArea::drawTimeline(QPainter &p, const QRect &toBeUpdated) {
       p.fillRect(area, QColor(0xed, 0xff, 0x00, 70));
       Atrito::drawFrame(p, area.adjusted(2, 2, -2, -2), Yellow);
     }
-    if (Preferences::instance()->getDragCellsBehaviour() != 2) {
+    // one drawing has its own handle; this one repeats several of them
+    bool several = fan->getShownColumn(sc0) != fan->getShownColumn(sc1);
+    for (int r = s0 + 1; r <= s1 && !several; r++)
+      several = xsh->getCell(r, sc0) != xsh->getCell(s0, sc0);
+    if (several && Preferences::instance()->getDragCellsBehaviour() != 2) {
       m_levelExtenderRect = QRect(x1 - 1, area.top() + 2, 6, area.height() - 4);
       p.fillRect(m_levelExtenderRect.adjusted(0, 0, 0, 0), Yellow);
       p.fillRect(m_levelExtenderRect.x() + 2, area.center().y() - 4, 2, 8,

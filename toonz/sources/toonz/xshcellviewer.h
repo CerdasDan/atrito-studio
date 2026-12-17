@@ -119,6 +119,18 @@ class CellArea final : public QWidget {
   QPoint m_loopFrameMarkerHighlight;
 
   void drawTimeline(QPainter &p, const QRect &toBeUpdated);  // Atrito Studio
+  // Atrito Studio: the end of a drawing that can be dragged from \b pos
+  struct DrawingEdge {
+    int m_r0 = 0, m_r1 = -1, m_col = -1;
+    bool isValid() const { return m_col >= 0; }
+    bool operator==(const DrawingEdge &e) const {
+      return m_r0 == e.m_r0 && m_r1 == e.m_r1 && m_col == e.m_col;
+    }
+  } m_edge;
+  DrawingEdge drawingEdgeAt(const QPoint &pos) const;
+  void setHighlightedEdge(const DrawingEdge &edge);
+  std::vector<int> m_edgeFollowers;  // rows that change together
+  void grabEdge(const DrawingEdge &edge);
   void drawCells(QPainter &p, const QRect toBeUpdated);
   void drawNonEmptyBackground(QPainter &p) const;
   void drawFoldedColumns(QPainter &p, int layerAxis,
