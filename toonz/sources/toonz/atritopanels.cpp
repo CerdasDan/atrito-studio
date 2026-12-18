@@ -2126,8 +2126,11 @@ class ColorField final : public QWidget {
 public:
   ColorField(QWidget *parent)
       : QWidget(parent), m_h(0), m_s(0), m_v(0), m_drag(0), m_usable(false) {
-    setFixedHeight(91);
+    setFixedHeight(qBound(MinHeight,
+                          atritoSettings().value("color/fieldHeight", 91).toInt(),
+                          MaxHeight));
   }
+  static const int MinHeight = 70, MaxHeight = 420;
 
   void refresh() {
     if (m_drag) return;
@@ -2407,6 +2410,67 @@ private:
   }
 };
 
+// Dragged to make the colors to choose from bigger or smaller
+class FieldGrip final : public QWidget {
+  QWidget *m_field;
+  int m_startY = 0, m_startHeight = 0;
+  bool m_hover = false;
+
+public:
+  FieldGrip(QWidget *field, QWidget *parent)
+      : QWidget(parent), m_field(field) {
+    setFixedHeight(12);
+    setCursor(Qt::SizeVerCursor);
+    setMouseTracking(true);
+    setToolTip(QObject::tr("Arraste para mudar o tamanho"));
+    parent->installEventFilter(this);
+  }
+
+  // the list of colors keeps a row at least; a taller panel leaves more room
+  int most() const {
+    return qBound(ColorField::MinHeight, parentWidget()->height() - 150,
+                  ColorField::MaxHeight);
+  }
+  void fit(int wanted) {
+    m_field->setFixedHeight(qBound(ColorField::MinHeight, wanted, most()));
+  }
+  bool eventFilter(QObject *object, QEvent *e) override {
+    if (object == parentWidget() && e->type() == QEvent::Resize)
+      fit(atritoSettings().value("color/fieldHeight", 91).toInt());
+    return false;
+  }
+
+protected:
+  void paintEvent(QPaintEvent *) override {
+    QPainter p(this);
+    const QColor ink = m_hover ? QColor(Qt::black) : atritoLook().shade;
+    const int y = height() / 2 - 1, x0 = width() / 2 - 15;
+    for (int i = 0; i < 6; i++) {
+      p.fillRect(x0 + i * 6, y - 2, 2, 2, ink);
+      p.fillRect(x0 + i * 6 + 3, y + 1, 2, 2, ink);
+    }
+  }
+  void enterEvent(QEvent *) override {
+    m_hover = true;
+    update();
+  }
+  void leaveEvent(QEvent *) override {
+    m_hover = false;
+    update();
+  }
+  void mousePressEvent(QMouseEvent *e) override {
+    m_startY      = e->globalPos().y();
+    m_startHeight = m_field->height();
+  }
+  void mouseMoveEvent(QMouseEvent *e) override {
+    if (!(e->buttons() & Qt::LeftButton)) return;
+    fit(m_startHeight + e->globalPos().y() - m_startY);
+  }
+  void mouseReleaseEvent(QMouseEvent *) override {
+    atritoSettings().setValue("color/fieldHeight", m_field->height());
+  }
+};
+
 //=============================================================================
 // ColorPane
 //-----------------------------------------------------------------------------
@@ -2418,7 +2482,7 @@ ColorPane::ColorPane(QWidget *parent) : QFrame(parent) {
   layout->setSpacing(0);
   m_field = new ColorField(this);
   layout->addWidget(m_field);
-  layout->addSpacing(8);
+  layout->addWidget(new FieldGrip(m_field, this));
 
   QHBoxLayout *names = new QHBoxLayout;
   names->setContentsMargins(2, 0, 2, 0);

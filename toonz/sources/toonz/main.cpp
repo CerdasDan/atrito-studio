@@ -4,6 +4,8 @@
 #include "crashhandler.h"
 #include "atritobranding.h"
 #include "mainwindow.h"
+#include "atritoscene.h"
+#include "atritowidgets.h"
 #include "flipbook.h"
 #include "tapp.h"
 #include "iocommand.h"
@@ -79,6 +81,7 @@
 
 // Qt includes
 #include <QApplication>
+#include <QTimer>
 #include <QAbstractEventDispatcher>
 #include <QAbstractNativeEventFilter>
 #include <QSplashScreen>
@@ -833,12 +836,10 @@ int main(int argc, char *argv[]) {
   // Show floating panels only after the main window has been shown
   w.startupFloatingPanels();
 
-  if (Preferences::instance()->isStartupPopupEnabled()) {
-    StartupPopup *startupPopup = new StartupPopup();
-    startupPopup->show();
-    startupPopup->raise();
-    startupPopup->activateWindow();
-  }
+  // Atrito Studio: a new scene, or one made before, in the window of the
+  // program
+  if (Preferences::instance()->isStartupPopupEnabled())
+    QTimer::singleShot(0, &w, [&w]() { ScenePopup::createScene(&w); });
 
   if (Preferences::instance()->isTipsPopupEnabled()) {
     TipsPopup *tipsPopup = new TipsPopup();
@@ -926,6 +927,7 @@ int main(int argc, char *argv[]) {
 #endif
 
   a.installEventFilter(TApp::instance());
+  PenScroller::install();
 
   // In case cleanup palette loaded last, switch to level palette
   TApp::instance()->getPaletteController()->editLevelPalette();

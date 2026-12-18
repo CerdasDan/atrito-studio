@@ -7,6 +7,8 @@
 #include "menubarcommandids.h"
 #include "animationfolder.h"
 #include "layercolors.h"
+#include "layerspanel.h"
+#include "atritotimeline.h"
 #include "columnselection.h"
 #include "xsheetdragtool.h"
 
@@ -3420,6 +3422,17 @@ void ColumnArea::mousePressEvent(QMouseEvent *event) {
 
         setDragTool(XsheetGUI::DragTool::makeColumnSelectionTool(m_viewer));
       }
+    }
+    // Atrito Studio: the eye, among the names of the timeline
+    else if (!o->isVerticalTimeline() && !isEmpty &&
+             event->button() == Qt::LeftButton && !column->getPegbarColumn() &&
+             timelineEyeRect(width(),
+                             m_viewer->positionToXY(CellPosition(0, m_col)).y(),
+                             fan->getSize(m_col),
+                             LayerColors::get(xsh, m_col).isValid())
+                 .contains(event->pos())) {
+      toggleLayerEye(m_col);
+      return;
     }
     // clicking on the normal columns
     else if (!isEmpty) {

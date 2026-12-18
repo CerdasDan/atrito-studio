@@ -36,12 +36,26 @@ void setPosition(int frame, const Position &position);
 TAffine placement(double frame);
 TRectD frameRect();
 
-std::set<int> keys();
-void addKey(int frame);
-void removeKey(int frame);
-bool moveKey(int from, int to);
+// The positions of the camera, or of a layer or folder (id); NoneId is the
+// camera
+std::set<int> keys(const TStageObjectId &id = TStageObjectId::NoneId);
+void addKey(int frame, const TStageObjectId &id = TStageObjectId::NoneId);
+void removeKey(int frame, const TStageObjectId &id = TStageObjectId::NoneId);
+//! It stays where it was in the first one
+void removeAllKeys(const TStageObjectId &id = TStageObjectId::NoneId);
+bool moveKey(int from, int to,
+             const TStageObjectId &id = TStageObjectId::NoneId);
 //! Stays still from the last position to here
-void holdUntil(int frame);
+void holdUntil(int frame, const TStageObjectId &id = TStageObjectId::NoneId);
+//! Nothing changes between the two
+bool isStill(int k0, int k1, const TStageObjectId &id);
+//! What the row under the ruler shows: the layer of the Move tool, or NoneId
+//! for the camera
+TStageObjectId laneId();
+//! Clicked in that row; -1 for none
+extern int theSelectedKey;
+//! Del: the selected position, or else all of them
+void deleteSelected();
 //! Marks the layer, or the folder, in the frame with a new value. Can be
 //! undone. It turns around what is drawn, unless a center was chosen before
 void setMove(const TStageObjectId &id, int frame, int channel, double value);
@@ -52,8 +66,9 @@ TRectD drawnArea(int col, int frame, const TAffine &aff);
 void frameLayer(int frame);
 
 //! Of the movement that goes through the frame
-Ease ease(int frame);
-void setEase(int frame, Ease ease);
+Ease ease(int frame, const TStageObjectId &id = TStageObjectId::NoneId);
+void setEase(int frame, Ease ease,
+             const TStageObjectId &id = TStageObjectId::NoneId);
 
 double shake();  // 0 - 100
 //! count 0: in the whole scene
@@ -97,6 +112,8 @@ protected:
   void mouseReleaseEvent(QMouseEvent *) override;
   void contextMenuEvent(QContextMenuEvent *) override;
   void leaveEvent(QEvent *) override;
+  void keyPressEvent(QKeyEvent *) override;
+  bool event(QEvent *) override;
 
 private:
   int headerWidth() const;

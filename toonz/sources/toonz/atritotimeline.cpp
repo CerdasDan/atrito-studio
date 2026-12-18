@@ -10,6 +10,7 @@
 #include "animationfolder.h"
 #include "atritoscene.h"
 #include "layercolors.h"
+#include "layerspanel.h"
 
 // Tnz6 includes
 #include "tapp.h"
@@ -585,6 +586,11 @@ void XsheetGUI::RowArea::drawTimelineRuler(QPainter &p,
 // ColumnArea: the names
 //-----------------------------------------------------------------------------
 
+QRect timelineEyeRect(int width, int top, int rowHeight, bool hasColor) {
+  const int right = width - 1 - (hasColor ? 10 : 2);
+  return QRect(right - 24, top + (rowHeight - 1) / 2 - 9, 24, 19);
+}
+
 void XsheetGUI::ColumnArea::drawTimelineNames(QPainter &p,
                                               const QRect &toBeUpdated) {
   TXsheet *xsh         = m_viewer->getXsheet();
@@ -660,9 +666,12 @@ void XsheetGUI::ColumnArea::drawTimelineNames(QPainter &p,
       if (AnimationFolder::isLoose(xsh, col)) name += QObject::tr(", solta");
     }
     p.setRenderHint(QPainter::Antialiasing, false);
+    const QRect eye =
+        timelineEyeRect(width(), top, rowHeight, label.isValid());
+    if (column && !column->getPegbarColumn())
+      drawLayerEye(p, eye, fg, column->isCamstandVisible(false));
     p.setPen(fg);
-    const QRect area(x, top, right - x - (label.isValid() ? 12 : 6),
-                     rowHeight - 1);
+    const QRect area(x, top, eye.left() - x - 4, rowHeight - 1);
     p.drawText(area, Qt::AlignLeft | Qt::AlignVCenter | Qt::TextSingleLine,
                QFontMetrics(p.font())
                    .elidedText(name, Qt::ElideRight, area.width()));

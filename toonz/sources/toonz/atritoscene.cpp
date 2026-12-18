@@ -6,6 +6,7 @@
 // Tnz6 includes
 #include "animationfolder.h"
 #include "iocommand.h"
+#include "mainwindow.h"
 #include "menubarcommandids.h"
 #include "sceneviewer.h"
 #include "tapp.h"
@@ -416,6 +417,7 @@ protected:
 class ScenePopup::Impl {
 public:
   bool m_isNew = true;
+  QString m_open;  // a scene to open instead, or "?" to look for one
   QLineEdit *m_name = nullptr;
   QDoubleSpinBox *m_seconds = nullptr, *m_rate = nullptr;
   QSpinBox *m_width = nullptr, *m_height = nullptr;
@@ -825,6 +827,35 @@ ScenePopup::ScenePopup(QWidget *parent, bool isNew)
   QHBoxLayout *end = new QHBoxLayout;
   end->setContentsMargins(18, 0, 18, 16);
   end->setSpacing(6);
+  if (isNew) {
+    // or one of the scenes made before
+    end->addWidget(label(tr("Abrir:")));
+    RecentFiles *recent = RecentFiles::instance();
+    const int count = recent->getFilesNameList(RecentFiles::Scene).size();
+    int shown       = 0;
+    for (int i = 0; i < count && shown < 4; i++) {
+      const QString path = recent->getFilePath(i, RecentFiles::Scene);
+      const TFilePath fp(path.toStdWString());
+      if (!TSystem::doesExistFileOrLevel(fp)) continue;
+      AtritoButton *open = new AtritoButton(
+          QString::fromStdWString(fp.getWideName()), this);
+      open->setHelp(path);
+      open->setMaximumWidth(150);
+      end->addWidget(open);
+      connect(open, &QAbstractButton::clicked, this, [this, path]() {
+        m_imp->m_open = path;
+        done(2);
+      });
+      shown++;
+    }
+    AtritoButton *other = new AtritoButton(
+        shown ? tr("Outra...") : tr("Uma cena salva..."), this);
+    end->addWidget(other);
+    connect(other, &QAbstractButton::clicked, this, [this]() {
+      m_imp->m_open = "?";
+      done(2);
+    });
+  }
   end->addStretch(1);
   AtritoButton *cancel = new AtritoButton(tr("Cancelar"), this);
   AtritoButton *accept =
@@ -889,7 +920,15 @@ bool ScenePopup::createScene(QWidget *parent) {
   Impl *imp = popup.m_imp;
   TFilePath path;
   while (true) {
-    if (popup.exec() != QDialog::Accepted) return false;
+    const int result = popup.exec();
+    if (result == 2) {
+      if (imp->m_open == "?")
+        IoCmd::loadScene();
+      else
+        IoCmd::loadScene(TFilePath(imp->m_open.toStdWString()), true, true);
+      return false;
+    }
+    if (result != QDialog::Accepted) return false;
     QString name = imp->m_name->text().trimmed();
     if (name.isEmpty()) break;
     static const QString forbidden = "\\/:*?\"<>|";

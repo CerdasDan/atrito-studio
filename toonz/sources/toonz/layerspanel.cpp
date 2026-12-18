@@ -703,12 +703,7 @@ void LayerList::mousePressEvent(QMouseEvent *e) {
     return;
   }
   if (eyeRect(row).contains(e->pos()) && !column->getPegbarColumn()) {
-    column->setCamstandVisible(!column->isCamstandVisible(false));
-    if (Preferences::instance()->isUnifyColumnVisibilityTogglesEnabled())
-      column->setPreviewVisible(column->isCamstandVisible(false));
-    notifyLayersChanged();
-    if (column->getSoundColumn() || column->getFolderColumn())
-      TApp::instance()->getCurrentXsheet()->notifyXsheetSoundChanged();
+    toggleLayerEye(row.m_col);
     return;
   }
   if (lockRect(row).contains(e->pos())) {
@@ -1247,4 +1242,22 @@ void LayersPane::setOpacity(int percent) {
       new LayerOpacityUndo(column->getIndex(), column->getOpacity(), opacity);
   undo->redo();
   TUndoManager::manager()->add(undo);
+}
+
+//=============================================================================
+
+void drawLayerEye(QPainter &p, const QRect &rect, const QColor &color,
+                  bool open) {
+  drawEye(p, rect, color, open);
+}
+
+void toggleLayerEye(int col) {
+  TXshColumn *column = col >= 0 ? currentXsheet()->getColumn(col) : nullptr;
+  if (!column || column->getPegbarColumn()) return;
+  column->setCamstandVisible(!column->isCamstandVisible(false));
+  if (Preferences::instance()->isUnifyColumnVisibilityTogglesEnabled())
+    column->setPreviewVisible(column->isCamstandVisible(false));
+  notifyLayersChanged();
+  if (column->getSoundColumn() || column->getFolderColumn())
+    TApp::instance()->getCurrentXsheet()->notifyXsheetSoundChanged();
 }

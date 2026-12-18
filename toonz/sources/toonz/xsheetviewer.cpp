@@ -346,6 +346,14 @@ XsheetViewer::XsheetViewer(QWidget *parent, Qt::WindowFlags flags)
           this, refreshLane);
   connect(TApp::instance()->getCurrentXsheet(), &TXsheetHandle::xsheetSwitched,
           this, refreshLane);
+  // the Move tool shows the current layer
+  connect(TApp::instance()->getCurrentObject(),
+          &TObjectHandle::objectSwitched, this, [this, refreshLane]() {
+            AtritoCamera::theSelectedKey = -1;
+            refreshLane();
+          });
+  connect(TApp::instance()->getCurrentTool(), &ToolHandle::toolSwitched, this,
+          []() { AtritoCamera::theSelectedKey = -1; });
   connect(TApp::instance()->getCurrentFrame(), &TFrameHandle::frameSwitched,
           m_cameraLane, [this]() { m_cameraLane->update(); });
 

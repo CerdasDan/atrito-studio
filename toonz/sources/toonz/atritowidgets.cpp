@@ -17,6 +17,10 @@
 #include <QImage>
 #include <QMouseEvent>
 #include <QPainter>
+#include <QApplication>
+#include <QLabel>
+#include <QScrollArea>
+#include <QScrollBar>
 
 //=============================================================================
 
@@ -399,4 +403,75 @@ void AtritoCheck::paintEvent(QPaintEvent *) {
   p.setPen(isEnabled() ? look.ink : look.off);
   p.drawText(rect().adjusted(25, 2, 0, 0),
              Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap, text());
+}
+
+//=============================================================================
+// PenScroller
+//-----------------------------------------------------------------------------
+
+void PenScroller::install() {
+  static PenScroller *scroller = nullptr;
+  if (scroller) return;
+  scroller = new PenScroller;
+  qApp->installEventFilter(scroller);
+}
+
+// Only what does nothing when clicked: the background, the texts, the frames
+static bool isEmptyPart(QWidget *widget) {
+  if (widget->objectName() == "qt_scrollarea_viewport") return true;
+  static const QStringList plain = {"QWidget", "QFrame", "QLabel"};
+  if (!plain.contains(widget->metaObject()->className())) return false;
+  if (QLabel *label = qobject_cast<QLabel *>(widget))
+    return !label->text().contains("<a ") &&
+           !(label->textInteractionFlags() & Qt::TextSelectableByMouse);
+  return true;
+}
+
+bool PenScroller::eventFilter(QObject *object, QEvent *e) {
+  const QEvent::Type type = e->type();
+  if (type != QEvent::MouseButtonPress && type != QEvent::MouseMove &&
+      type != QEvent::MouseButtonRelease)
+    return false;
+  QMouseEvent *me = static_cast<QMouseEvent *>(e);
+
+  if (type == QEvent::MouseButtonPress) {
+    // the press goes up to the parents too: only the one under the pen counts
+    QWidget *widget = qobject_cast<QWidget *>(object);
+    if (!widget || widget != QApplication::widgetAt(me->globalPos()))
+      return false;
+    m_bar       = nullptr;
+    m_scrolling = false;
+    if (!widget || me->button() != Qt::LeftButton || !isEmptyPart(widget))
+      return false;
+    for (QWidget *w = widget; w; w = w->parentWidget()) {
+      if (QScrollArea *area = qobject_cast<QScrollArea *>(w)) {
+        QScrollBar *bar = area->verticalScrollBar();
+        if (bar->maximum() <= 0) return false;
+        m_bar        = bar;
+        m_startY     = me->globalPos().y();
+        m_startValue = bar->value();
+        return false;
+      }
+      if (w->isWindow()) break;
+    }
+    return false;
+  }
+
+  if (!m_bar) return false;
+  if (type == QEvent::MouseMove) {
+    if (!(me->buttons() & Qt::LeftButton)) {
+      m_bar = nullptr;
+      return false;
+    }
+    const int dy = me->globalPos().y() - m_startY;
+    if (!m_scrolling && std::abs(dy) < 6) return false;
+    m_scrolling = true;
+    m_bar->setValue(m_startValue - dy);
+    return true;
+  }
+  // the release
+  const bool scrolled = m_scrolling;
+  m_bar               = nullptr;
+  m_scrolling         = false;
+  return scrolled;
 }
