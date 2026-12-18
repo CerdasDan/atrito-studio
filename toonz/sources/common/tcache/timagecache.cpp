@@ -713,6 +713,10 @@ public:
 
     m_reservedMemory = (TINT64)(TSystem::getMemorySize(true) * 0.10);
     if (m_reservedMemory < 64 * 1024) m_reservedMemory = 64 * 1024;
+    // in KB; a quarter of the memory of the computer
+    m_uncompressedLimit = std::max((TINT64)1024 * 1024,
+                                   (TINT64)TSystem::getMemorySize(true) / 4) *
+                          1024;
   }
 
   ~Imp() {
@@ -757,6 +761,8 @@ public:
                                                          // id, value is main id
   // memoria fisica totale della macchina che non puo' essere utilizzata;
   TINT64 m_reservedMemory;
+  // bytes of images out of use that may stay uncompressed
+  TINT64 m_uncompressedLimit = 0;
   TThread::Mutex m_mutex;
 
   static int m_fileid;
@@ -814,7 +820,17 @@ void TImageCache::Imp::doCompress() {
 
   std::map<TUINT32, std::string>::iterator itu = m_itemHistory.begin();
 
-  for (; itu != m_itemHistory.end() && notEnoughMemory();) {
+  // Atrito Studio: the drawings go out of the video, and are big. The ones not
+  // used for longer are kept compressed before the memory is over. They are
+  // mostly blank, and become very small
+  TINT64 tooMuch = 0;
+  if (!TBigMemoryManager::instance()->isActive()) {
+    for (const auto &uncompressed : m_uncompressedItems)
+      tooMuch += uncompressed.second->getSize();
+    tooMuch -= m_uncompressedLimit;
+  }
+
+  for (; itu != m_itemHistory.end() && (tooMuch > 0 || notEnoughMemory());) {
     std::map<std::string, CacheItemP>::iterator it =
         m_uncompressedItems.find(itu->second);
     assert(it != m_uncompressedItems.end());
@@ -827,6 +843,7 @@ void TImageCache::Imp::doCompress() {
       continue;
     }
     std::string id = it->first;
+    tooMuch -= item->getSize();
 
 #ifdef _WIN32
     assert(itu->first == it->second->m_historyCount);
@@ -837,7 +854,7 @@ void TImageCache::Imp::doCompress() {
     std::map<TUINT32, std::string>::iterator itu2 = itu;
     itu++;
     m_itemHistory.erase(itu2);
-    m_itemsByImagePointer.erase(item->getImage().getPointer());
+    m_itemsByImagePointer.erase(getPointer(item->getImage()));
     m_uncompressedItems.erase(it);
 #endif
 
@@ -871,7 +888,7 @@ void TImageCache::Imp::doCompress() {
   // sposto
   // su disco alcune immagini compresse in modo da liberare memoria
 
-  if (itu != m_itemHistory.end())  // memory is enough!
+  if (itu != m_itemHistory.end() || !notEnoughMemory())  // memory is enough!
     return;
 
   std::map<std::string, CacheItemP>::iterator itc = m_compressedItems.begin();
@@ -925,7 +942,7 @@ void TImageCache::Imp::doCompress(std::string id) {
   std::map<TUINT32, std::string>::iterator itu2 = itu;
   itu++;
   m_itemHistory.erase(itu2);
-  m_itemsByImagePointer.erase(item->getImage().getPointer());
+  m_itemsByImagePointer.erase(getPointer(item->getImage()));
 #endif
 
   // delete item from m_uncompressedItems
@@ -1044,7 +1061,7 @@ UCHAR *TImageCache::Imp::compressAndMalloc(TUINT32 size) {
     std::map<TUINT32, std::string>::iterator itu2 = itu;
     itu++;
     m_itemHistory.erase(itu2);
-    m_itemsByImagePointer.erase(item->getImage().getPointer());
+    m_itemsByImagePointer.erase(getPointer(item->getImage()));
     m_uncompressedItems.erase(it);
 #endif
   }

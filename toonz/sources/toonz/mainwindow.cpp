@@ -2215,10 +2215,10 @@ void MainWindow::defineActions() {
       "duplicate_drawing",
       tr("Copia o desenho atual para um desenho novo, em todas as camadas da "
          "pasta."));
-  createMenuXsheetAction(MI_SceneSize, QT_TR_NOOP("Tamanho da cena e papel..."),
+  createMenuXsheetAction(MI_SceneSize, QT_TR_NOOP("Tamanho da cena..."),
                          "", "",
-                         tr("Muda o tamanho do vídeo, a sobra de papel em "
-                            "volta, a velocidade e a área segura."));
+                         tr("Muda o tamanho do vídeo, o espaço para desenhar "
+                            "em volta, a velocidade e a área segura."));
   createMenuCellsAction(
       MI_HoldLonger, QT_TR_NOOP("Segurar mais 1 quadro"), "W", "hold_longer",
       tr("O desenho deste quadro fica na tela por mais um quadro. Os seguintes "

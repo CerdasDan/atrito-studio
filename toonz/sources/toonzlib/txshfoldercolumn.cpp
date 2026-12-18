@@ -87,8 +87,8 @@ void TXshFolderColumn::loadData(TIStream &is) {
 void TXshFolderColumn::saveData(TOStream &os) {
   os.child("status") << getStatusWord();
   if (getOpacity() < 255) os.child("camerastand_opacity") << (int)getOpacity();
-  if (getColorFilterId() != 0)
-    os.child("filter_color_id") << (int)getColorFilterId();
+  if (getOwnColorFilterId() != 0)
+    os.child("filter_color_id") << getOwnColorFilterId();
 
   os.child("columnFolderId") << getFolderColumnFolderId();
   os.child("expanded") << (isExpanded() ? 1 : 0);

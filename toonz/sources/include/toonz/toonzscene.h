@@ -76,8 +76,8 @@ public:
   void setUntitled();  //!< Marks the scene as explicitly untitled.
   //! Atrito Studio: size of the new drawings, relative to the camera. It is not
   //! saved in the scene
-  double getPaperScale() const { return m_paperScale; }
-  void setPaperScale(double scale) { m_paperScale = scale; }
+  TPointD getPaperScale() const { return m_paperScale; }
+  void setPaperScale(const TPointD &scale) { m_paperScale = scale; }
 
   bool isUntitled()
       const;  //!< Returns whether the scene path is empty, or the scene
@@ -170,7 +170,8 @@ specified
 */
   void renderFrame(const TRaster32P &ras, int row, const TXsheet *xsh,
                    const TRectD &placedRect,
-                   const TAffine &worldToPlacedAff) const;
+                   const TAffine &worldToPlacedAff,
+                   bool forReference = false) const;
 
   /*!
 Return scene frame count.
@@ -296,7 +297,7 @@ private:
   std::shared_ptr<TProject> m_project;
   TContentHistory *m_contentHistory;
   bool m_isUntitled;              //!< Whether the scene is untitled.
-  double m_paperScale = 1;        //!< Atrito Studio: see getPaperScale()
+  TPointD m_paperScale = TPointD(1, 1);  //!< Atrito Studio: see getPaperScale()
                                   //!  \sa  The setUntitled() member function.
   VersionNumber m_versionNumber;  // last saved scene file version. Note that
                                   // currently it is not match with OT version.

@@ -1,6 +1,7 @@
 #include "atritoscene.h"
 #include "atritobranding.h"
 #include "atritowidgets.h"
+#include "viewerdraw.h"
 
 // Tnz6 includes
 #include "animationfolder.h"
@@ -81,7 +82,7 @@ TFilePath extrasPath(const TFilePath &scenePath) {
 }
 
 // The drawings made from now on
-void applyPaper(double paper) {
+void applyPaper(const TPointD &paper) {
   if (ToonzScene *scene = currentScene()) scene->setPaperScale(paper);
 }
 
@@ -115,11 +116,25 @@ SafeArea safeAreaFor(int width, int height) {
 
 //-----------------------------------------------------------------------------
 
+// What was chosen to be used in all the scenes
+static TPointD usualPaper(const TDimension &res) {
+  const int space = settings().value("scene/space", 0).toInt();
+  if (space == 2)
+    return limitPaper(
+        res.lx, res.ly,
+        TPointD(settings().value("scene/spaceWidth", 2 * res.lx).toDouble() /
+                    res.lx,
+                settings().value("scene/spaceHeight", 2 * res.ly).toDouble() /
+                    res.ly));
+  const double paper = paperFor(res.lx, res.ly, space == 1);
+  return TPointD(paper, paper);
+}
+
 void reset() {
   Extras fresh;
-  fresh.m_paper = qBound(1.0, settings().value("scene/paper", 1.25).toDouble(), 3.0);
   if (ToonzScene *scene = currentScene()) {
     const TDimension res = scene->getCurrentCamera()->getRes();
+    fresh.m_paper        = usualPaper(res);
     fresh.m_safe         = safeAreaFor(res.lx, res.ly);
   } else
     fresh.m_safe = safeAreas()[0];
@@ -132,7 +147,8 @@ void reset() {
 //-----------------------------------------------------------------------------
 
 void load(const TFilePath &scenePath) {
-  Extras loaded;  // paper of the size of the video
+  Extras loaded;
+  bool chosen = false;
   if (ToonzScene *scene = currentScene()) {
     const TDimension res = scene->getCurrentCamera()->getRes();
     loaded.m_safe        = safeAreaFor(res.lx, res.ly);
@@ -146,10 +162,16 @@ void load(const TFilePath &scenePath) {
       const int equal    = line.indexOf('=');
       if (equal < 1) continue;
       const QString key = line.left(equal), value = line.mid(equal + 1);
-      if (key == "paper") {
-        bool ok           = false;
-        const double size = value.toDouble(&ok);
-        if (ok) loaded.m_paper = qBound(1.0, size, 4.0);
+      if (key == "paper") {  // until 0.8.1
+        const double size = qBound(1.0, value.toDouble(), 4.0);
+        if (!chosen) loaded.m_paper = TPointD(size, size);
+      } else if (key == "space") {
+        const QStringList parts = value.split('x');
+        if (parts.size() == 2) {
+          loaded.m_paper = TPointD(qBound(1.0, parts[0].toDouble(), 100.0),
+                                   qBound(1.0, parts[1].toDouble(), 100.0));
+          chosen         = true;
+        }
       } else if (key == "safe") {
         const QStringList parts = value.split('|');
         if (parts.size() == 4)
@@ -158,6 +180,13 @@ void load(const TFilePath &scenePath) {
       } else if (key == "perspective")
         loaded.m_perspective = value;
     }
+  }
+  // scenes made before one could draw out of the video get the room too
+  if (ToonzScene *scene = chosen ? nullptr : currentScene()) {
+    const TDimension res = scene->getCurrentCamera()->getRes();
+    const double normal  = paperFor(res.lx, res.ly, false);
+    loaded.m_paper       = TPointD(std::max(loaded.m_paper.x, normal),
+                             std::max(loaded.m_paper.y, normal));
   }
   extras() = loaded;
   applyPaper(loaded.m_paper);
@@ -175,7 +204,7 @@ void save(const TFilePath &scenePath) {
   if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) return;
   QTextStream out(&file);
   out.setCodec("UTF-8");
-  out << "paper=" << current.m_paper << "\n"
+  out << "space=" << current.m_paper.x << "x" << current.m_paper.y << "\n"
       << "safe=" << current.m_safe.m_top << "|" << current.m_safe.m_bottom << "|"
       << current.m_safe.m_side << "|" << current.m_safe.m_name << "\n";
   if (!current.m_perspective.isEmpty())
@@ -184,61 +213,132 @@ void save(const TFilePath &scenePath) {
 
 //-----------------------------------------------------------------------------
 
-void setPaper(double paper) {
+double paperFor(int width, int height, bool big) {
+  // one more half of the video on each side. In very big videos less, or each
+  // drawing would take too much memory
+  const double normal = qBound(
+      1.25, std::sqrt(9e6 / std::max(1.0, (double)width * height)), 2.0);
+  return big ? limitPaper(width, height, TPointD(normal, normal) * 1.5).x
+             : normal;
+}
+
+TPointD limitPaper(int width, int height, TPointD paper) {
+  paper.x = std::max(1.0, paper.x);
+  paper.y = std::max(1.0, paper.y);
+  // a drawing takes 4 bytes for each pixel of this
+  const double most = std::max(24e6, (double)width * height);
+  while (paper.x * width * paper.y * height > most * 1.0001) {
+    // what is not at its least gets smaller
+    const double factor = most / (paper.x * width * paper.y * height);
+    const bool both     = paper.x > 1 && paper.y > 1;
+    const double f      = both ? std::sqrt(factor) : factor;
+    if (paper.x > 1) paper.x = std::max(1.0, paper.x * f);
+    if (paper.y > 1) paper.y = std::max(1.0, paper.y * f);
+  }
+  return paper;
+}
+
+// The drawings already made get more room around them, and stay in place
+static bool growLevel(TXshSimpleLevel *sl) {
+  ToonzScene *scene = currentScene();
+  // only the layers drawn here: imported pictures keep their size
+  if (!scene || !sl || sl->getType() != TZP_XSHLEVEL || sl->isReadOnly())
+    return false;
+  const TCamera *camera = scene->getCurrentCamera();
+  const TDimension res  = camera->getRes();
+  const TPointD paper   = extras().m_paper;
+  const TDimension paperSize(tround(res.lx * paper.x),
+                             tround(res.ly * paper.y));
+  if (std::abs(sl->getDpi().x - camera->getDpi().x) > 0.5) return false;
+  std::vector<TFrameId> fids;
+  sl->getFids(fids);
+  TDimension size = sl->getProperties()->getImageRes();
+  bool changed    = false;
+  for (const TFrameId &fid : fids) {
+    TToonzImageP image = sl->getFrame(fid, true);
+    if (!image) continue;
+    const TDimension old = image->getSize();
+    // growing by an even number keeps the center where it was
+    const int dx = std::max(0, (paperSize.lx - old.lx + 1) / 2),
+              dy = std::max(0, (paperSize.ly - old.ly + 1) / 2);
+    if (dx == 0 && dy == 0) continue;
+    TRasterCM32P raster(old.lx + 2 * dx, old.ly + 2 * dy);
+    raster->fill(TPixelCM32());
+    const TPoint offset(dx, dy);
+    raster->copy(image->getRaster(), offset);
+    TToonzImageP bigger(raster, image->getSavebox() + offset);
+    double dpiX, dpiY;
+    image->getDpi(dpiX, dpiY);
+    bigger->setDpi(dpiX, dpiY);
+    bigger->setPalette(sl->getPalette());
+    sl->setFrame(fid, bigger);
+    sl->touchFrame(fid);
+    IconGenerator::instance()->invalidate(sl, fid);
+    size    = raster->getSize();
+    changed = true;
+  }
+  if (!changed) return false;
+  sl->getProperties()->setImageRes(size);
+  sl->getProperties()->setDirtyFlag(true);
+  return true;
+}
+
+static void notifyGrowth() {
+  // the drawings kept to be undone have the old size
+  TUndoManager::manager()->reset();
+  TApp::instance()->getCurrentLevel()->notifyCanvasSizeChange();
+  TApp::instance()->getCurrentLevel()->notifyLevelChange();
+}
+
+void setPaper(const TPointD &paper) {
   ToonzScene *scene = currentScene();
   if (!scene) return;
   extras().m_paper = paper;
   applyPaper(paper);
-
-  // only the layers drawn here: imported pictures keep their size
-  const TCamera *camera = scene->getCurrentCamera();
-  const TDimension res  = camera->getRes();
-  const TDimension paperSize(tround(res.lx * paper), tround(res.ly * paper));
-  const TPointD dpi = camera->getDpi();
   TLevelSet *levels = scene->getLevelSet();
   bool changed      = false;
-  for (int i = 0; i < levels->getLevelCount(); i++) {
-    TXshSimpleLevel *sl = levels->getLevel(i)->getSimpleLevel();
-    if (!sl || sl->getType() != TZP_XSHLEVEL || sl->isReadOnly()) continue;
-    const TPointD levelDpi = sl->getDpi();
-    if (std::abs(levelDpi.x - dpi.x) > 0.5) continue;
-    std::vector<TFrameId> fids;
-    sl->getFids(fids);
-    TDimension size = sl->getProperties()->getImageRes();
-    for (const TFrameId &fid : fids) {
-      TToonzImageP image = sl->getFrame(fid, true);
-      if (!image) continue;
-      const TDimension old = image->getSize();
-      // growing by an even number keeps the center where it was
-      const int dx = std::max(0, (paperSize.lx - old.lx + 1) / 2),
-                dy = std::max(0, (paperSize.ly - old.ly + 1) / 2);
-      if (dx == 0 && dy == 0) continue;
-      TRasterCM32P raster(old.lx + 2 * dx, old.ly + 2 * dy);
-      raster->fill(TPixelCM32());
-      const TPoint offset(dx, dy);
-      raster->copy(image->getRaster(), offset);
-      TToonzImageP bigger(raster, image->getSavebox() + offset);
-      double dpiX, dpiY;
-      image->getDpi(dpiX, dpiY);
-      bigger->setDpi(dpiX, dpiY);
-      bigger->setPalette(sl->getPalette());
-      sl->setFrame(fid, bigger);
-      sl->touchFrame(fid);
-      IconGenerator::instance()->invalidate(sl, fid);
-      size    = raster->getSize();
-      changed = true;
-    }
-    sl->getProperties()->setImageRes(size);
-    sl->getProperties()->setDirtyFlag(true);
-  }
-  // the drawings kept to be undone have the old size
-  if (changed) {
-    TUndoManager::manager()->reset();
-    TApp::instance()->getCurrentLevel()->notifyCanvasSizeChange();
-    TApp::instance()->getCurrentLevel()->notifyLevelChange();
-  }
+  for (int i = 0; i < levels->getLevelCount(); i++)
+    if (growLevel(levels->getLevel(i)->getSimpleLevel())) changed = true;
+  if (changed) notifyGrowth();
   TApp::instance()->getCurrentScene()->setDirtyFlag(true);
   TApp::instance()->getCurrentScene()->notifySceneChanged();
+}
+
+QPixmap cropToVideo(const QPixmap &icon, TXshSimpleLevel *sl) {
+  ToonzScene *scene = currentScene();
+  if (icon.isNull() || !scene || !sl || sl->getType() != TZP_XSHLEVEL)
+    return icon;
+  const TDimension size = sl->getProperties()->getImageRes();
+  const TDimension res = scene->getCurrentCamera()->getRes();
+  if (size.lx <= 0 || size.ly <= 0 || (size.lx <= res.lx && size.ly <= res.ly))
+    return icon;
+  // the whole drawing is in the middle of the icon
+  const double scale = std::min(icon.width() / (double)size.lx,
+                                icon.height() / (double)size.ly);
+  QRect part(0, 0,
+             std::max(1, qRound(std::min(size.lx, res.lx) * scale)),
+             std::max(1, qRound(std::min(size.ly, res.ly) * scale)));
+  part.moveCenter(icon.rect().center());
+  return icon.copy(part);
+}
+
+//-----------------------------------------------------------------------------
+
+void growCurrentLevel() {
+  ToonzScene *scene   = currentScene();
+  TXshSimpleLevel *sl = TApp::instance()->getCurrentLevel()->getSimpleLevel();
+  if (!scene || !sl || sl->getType() != TZP_XSHLEVEL) return;
+  // all the drawings of a level have the same size
+  TToonzImageP first = sl->getFrame(sl->getFirstFid(), false);
+  if (!first) return;
+  const TDimension res  = scene->getCurrentCamera()->getRes();
+  const TDimension size = first->getSize();
+  if (size.lx + 2 >= res.lx * extras().m_paper.x &&
+      size.ly + 2 >= res.ly * extras().m_paper.y)
+    return;
+  QApplication::setOverrideCursor(Qt::WaitCursor);
+  if (growLevel(sl)) notifyGrowth();
+  QApplication::restoreOverrideCursor();
 }
 
 }  // namespace AtritoScene
@@ -321,6 +421,8 @@ public:
   QSpinBox *m_width = nullptr, *m_height = nullptr;
   QList<FormatButton *> m_formats;
   QList<AtritoButton *> m_papers;
+  QSpinBox *m_spaceWidth = nullptr, *m_spaceHeight = nullptr;
+  QWidget *m_spaceFields = nullptr;
   QLabel *m_paperLabel = nullptr;
   AtritoChoice *m_safe = nullptr;
   AtritoCheck *m_folder = nullptr, *m_always = nullptr;
@@ -329,21 +431,36 @@ public:
   bool m_refreshing = false;
   QPoint m_grab;
 
-  static const QList<double> &papers() {
-    static const QList<double> list = {1.0, 1.1, 1.25, 1.5};
-    return list;
-  }
-  double paper() const {
+  // normal, big, or what was typed
+  int space() const {
     for (int i = 0; i < m_papers.size(); i++)
-      if (m_papers[i]->isChecked()) return papers()[i];
-    return 1;
+      if (m_papers[i]->isChecked()) return i;
+    return 0;
   }
-  void setPaper(double value) {
-    int best = 0;
-    for (int i = 0; i < papers().size(); i++)
-      if (std::abs(papers()[i] - value) < std::abs(papers()[best] - value))
-        best = i;
-    m_papers[best]->setChecked(true);
+  TPointD paper() const {
+    const int w = m_width->value(), h = m_height->value();
+    if (space() == 2)
+      return AtritoScene::limitPaper(
+          w, h,
+          TPointD(m_spaceWidth->value() / (double)w,
+                  m_spaceHeight->value() / (double)h));
+    const double size = AtritoScene::paperFor(w, h, space() == 1);
+    return TPointD(size, size);
+  }
+  void setPaper(const TPointD &value) {
+    const int w = m_width->value(), h = m_height->value();
+    int found = 2;
+    for (int i = 0; i < 2; i++) {
+      const double size = AtritoScene::paperFor(w, h, i == 1);
+      if (std::abs(value.x - size) < 0.01 && std::abs(value.y - size) < 0.01)
+        found = i;
+    }
+    m_papers[found]->setChecked(true);
+    showSpace(value);
+  }
+  void showSpace(const TPointD &value) {
+    m_spaceWidth->setValue(qRound(value.x * m_width->value()));
+    m_spaceHeight->setValue(qRound(value.y * m_height->value()));
   }
   void refresh() {
     if (m_refreshing) return;
@@ -354,12 +471,21 @@ public:
           formats()[i].m_height == m_height->value())
         found = i;
     m_formats[found]->setChecked(true);
-    const double size = paper();
-    m_paperLabel->setText(
-        QObject::tr("papel de %1 %2 %3")
-            .arg(qRound(m_width->value() * size))
-            .arg(QChar(0xd7))
-            .arg(qRound(m_height->value() * size)));
+    const TPointD size = paper();
+    const int w = qRound(m_width->value() * size.x),
+              h = qRound(m_height->value() * size.y);
+    const bool custom = space() == 2;
+    m_spaceFields->setVisible(custom);
+    QString text = QString("%1 %2 %3").arg(w).arg(QChar(0xd7)).arg(h);
+    if (custom && (std::abs(w - m_spaceWidth->value()) > 1 ||
+                   std::abs(h - m_spaceHeight->value()) > 1)) {
+      const bool bigger = m_spaceWidth->value() >= m_width->value() &&
+                          m_spaceHeight->value() >= m_height->value();
+      text = (bigger ? QObject::tr("grande demais, fica em %1")
+                     : QObject::tr("menor que o vídeo, fica em %1"))
+                 .arg(text);
+    }
+    m_paperLabel->setText(text);
     m_safe->setText(AtritoScene::safeAreas()[m_safeIndex].m_name);
     m_safe->update();
     m_preview->update();
@@ -372,7 +498,7 @@ namespace {
 // The paper, the video inside it, and what stays visible in the video
 class PaperPreview final : public QWidget {
 public:
-  std::function<void(double &, double &, double &, AtritoScene::SafeArea &)>
+  std::function<void(double &, double &, TPointD &, AtritoScene::SafeArea &)>
       m_get;
 
   PaperPreview(QWidget *parent) : QWidget(parent) { setFixedWidth(372); }
@@ -382,28 +508,35 @@ protected:
     QPainter p(this);
     Atrito::drawWell(p, rect());
     p.fillRect(rect().adjusted(2, 2, -1, -1), atritoLook().stage);
-    double w = 1920, h = 1080, paper = 1;
+    double w = 1920, h = 1080;
+    TPointD paper(1, 1);
     AtritoScene::SafeArea safe = {"", 0, 0, 0};
     m_get(w, h, paper, safe);
     if (w <= 0 || h <= 0) return;
-    const double scale = std::min((width() - 48) / (w * paper),
-                                  (height() - 48) / (h * paper));
+    const double scale = std::min((width() - 48) / (w * paper.x),
+                                  (height() - 48) / (h * paper.y));
     auto box = [&](double bw, double bh) {
       QRect r(0, 0, (int)(bw * scale), (int)(bh * scale));
       r.moveCenter(rect().center());
       return r;
     };
-    const QRect sheet = box(w * paper, h * paper), video = box(w, h);
-    p.fillRect(sheet.translated(4, 4), QColor(0, 0, 0, 110));
-    p.fillRect(sheet.adjusted(-1, -1, 1, 1), Qt::black);
-    p.fillRect(sheet, Qt::white);
+    const QRect sheet = box(w * paper.x, h * paper.y), video = box(w, h);
+    p.fillRect(rect().adjusted(2, 2, -1, -1), ViewerDraw::outsideColor());
     p.setFont(Atrito::textFont(13));
     const QColor ink(0x1a, 0x1a, 0x1a);
     p.setPen(ink);
+    // how far one can draw, as in the viewer
+    for (const QPoint &c : {sheet.topLeft(), sheet.topRight(),
+                            sheet.bottomLeft(), sheet.bottomRight()}) {
+      const bool isRight = c.x() != sheet.left(), isLow = c.y() != sheet.top();
+      p.fillRect(isRight ? c.x() - 11 : c.x(), c.y(), 12, 1, ink);
+      p.fillRect(c.x(), isLow ? c.y() - 11 : c.y(), 1, 12, ink);
+    }
     const int margin = video.top() - sheet.top();
     if (margin > 18)
       p.drawText(QRect(sheet.left(), sheet.top(), sheet.width(), margin),
-                 Qt::AlignCenter, QObject::tr("Sobra de papel"));
+                 Qt::AlignCenter, QObject::tr("Aqui também se desenha"));
+    p.fillRect(video, Qt::white);
     QRect inner = video;
     if (safe.m_top + safe.m_bottom + safe.m_side > 0) {
       inner.adjust((int)(video.width() * safe.m_side / 100),
@@ -602,7 +735,7 @@ ScenePopup::ScenePopup(QWidget *parent, bool isNew)
   left->addSpacing(10);
 
   QHBoxLayout *paperLine = new QHBoxLayout;
-  paperLine->addWidget(label(tr("Sobra de papel em volta")));
+  paperLine->addWidget(label(tr("Espaço para desenhar fora do vídeo")));
   paperLine->addStretch(1);
   m_imp->m_paperLabel = label(QString());
   paperLine->addWidget(m_imp->m_paperLabel);
@@ -610,7 +743,8 @@ ScenePopup::ScenePopup(QWidget *parent, bool isNew)
   QHBoxLayout *papers = new QHBoxLayout;
   papers->setSpacing(4);
   QButtonGroup *paperGroup = new QButtonGroup(this);
-  const QString paperNames[] = {tr("Nenhuma"), "10 %", "25 %", "50 %"};
+  const QString paperNames[] = {tr("Normal"), tr("Grande"),
+                                tr("Personalizado")};
   for (const QString &name : paperNames) {
     AtritoButton *button = new AtritoButton(name, this);
     button->setCheckable(true);
@@ -618,9 +752,28 @@ ScenePopup::ScenePopup(QWidget *parent, bool isNew)
     papers->addWidget(button, 1);
     m_imp->m_papers << button;
     connect(button, &QAbstractButton::clicked, this,
-            [this]() { m_imp->refresh(); });
+            [this]() {
+              // begins with what was there
+              if (m_imp->space() != 2) m_imp->showSpace(m_imp->paper());
+              m_imp->refresh();
+              if (m_imp->space() == 2) {
+                m_imp->m_spaceWidth->setFocus();
+                m_imp->m_spaceWidth->selectAll();
+              }
+              layout()->activate();
+              adjustSize();
+            });
   }
   left->addLayout(papers);
+  m_imp->m_spaceFields = new QWidget(this);
+  QHBoxLayout *space   = new QHBoxLayout(m_imp->m_spaceFields);
+  space->setContentsMargins(0, 5, 0, 0);
+  space->setSpacing(12);
+  m_imp->m_spaceWidth  = whole(res.lx);
+  m_imp->m_spaceHeight = whole(res.ly);
+  space->addLayout(column(tr("Largura total"), m_imp->m_spaceWidth), 1);
+  space->addLayout(column(tr("Altura total"), m_imp->m_spaceHeight), 1);
+  left->addWidget(m_imp->m_spaceFields);
   left->addSpacing(10);
 
   left->addWidget(label(tr("Área segura")));
@@ -651,16 +804,15 @@ ScenePopup::ScenePopup(QWidget *parent, bool isNew)
     left->addWidget(m_imp->m_folder);
     left->addWidget(m_imp->m_always);
   } else {
-    QLabel *note = label(tr("O papel dos desenhos prontos só cresce: nada é "
-                            "cortado. Mudar o papel limpa o histórico de "
-                            "desfazer."));
+    QLabel *note = label(tr("Nada do que está desenhado é cortado. Aumentar o "
+                            "espaço limpa o histórico de desfazer."));
     note->setWordWrap(true);
     left->addWidget(note);
   }
   left->addStretch(1);
 
   PaperPreview *preview = new PaperPreview(this);
-  preview->m_get = [this](double &w, double &h, double &paper,
+  preview->m_get = [this](double &w, double &h, TPointD &paper,
                           AtritoScene::SafeArea &safe) {
     w     = m_imp->m_width->value();
     h     = m_imp->m_height->value();
@@ -685,7 +837,8 @@ ScenePopup::ScenePopup(QWidget *parent, bool isNew)
   main->addLayout(end);
   connect(cancel, SIGNAL(clicked()), this, SLOT(reject()));
   connect(accept, SIGNAL(clicked()), this, SLOT(accept()));
-  for (QSpinBox *box : {m_imp->m_width, m_imp->m_height})
+  for (QSpinBox *box : {m_imp->m_width, m_imp->m_height, m_imp->m_spaceWidth,
+                        m_imp->m_spaceHeight})
     connect(box, QOverload<int>::of(&QSpinBox::valueChanged), this,
             [this]() { m_imp->refresh(); });
 
@@ -694,7 +847,7 @@ ScenePopup::ScenePopup(QWidget *parent, bool isNew)
             : AtritoScene::extras().m_safe;
   for (int k = 0; k < AtritoScene::safeAreas().size(); k++)
     if (AtritoScene::safeAreas()[k].m_name == safe.m_name) m_imp->m_safeIndex = k;
-  m_imp->setPaper(isNew ? settings().value("scene/paper", 1.25).toDouble()
+  m_imp->setPaper(isNew ? AtritoScene::usualPaper(res)
                         : AtritoScene::extras().m_paper);
   m_imp->refresh();
   setFixedWidth(960);
@@ -753,7 +906,7 @@ bool ScenePopup::createScene(QWidget *parent) {
   }
   if (!IoCmd::newScene()) return false;
   popup.apply();
-  const double paper           = imp->paper();
+  const TPointD paper           = imp->paper();
   AtritoScene::extras().m_paper = paper;
   applyPaper(paper);
   settings().setValue("scene/always", imp->m_always->isChecked());
@@ -762,7 +915,9 @@ bool ScenePopup::createScene(QWidget *parent) {
     settings().setValue("scene/width", imp->m_width->value());
     settings().setValue("scene/height", imp->m_height->value());
     settings().setValue("scene/rate", imp->m_rate->value());
-    settings().setValue("scene/paper", paper);
+    settings().setValue("scene/space", imp->space());
+    settings().setValue("scene/spaceWidth", imp->m_spaceWidth->value());
+    settings().setValue("scene/spaceHeight", imp->m_spaceHeight->value());
   }
   TApp *app = TApp::instance();
   if (imp->m_folder->isChecked())
@@ -776,7 +931,7 @@ bool ScenePopup::createScene(QWidget *parent) {
   app->getCurrentScene()->notifySceneSwitched();
   app->getCurrentScene()->notifyNameSceneChange();
   app->getCurrentXsheet()->notifyXsheetChanged();
-  if (app->getActiveViewer()) app->getActiveViewer()->fitToPaper();
+  if (app->getActiveViewer()) app->getActiveViewer()->fitToCamera();
   CommandManager::instance()->execute(T_Brush);
   return true;
 }
@@ -794,7 +949,7 @@ void ScenePopup::editScene(QWidget *parent) {
   app->getCurrentScene()->setDirtyFlag(true);
   app->getCurrentScene()->notifySceneSwitched();
   app->getCurrentXsheet()->notifyXsheetChanged();
-  if (app->getActiveViewer()) app->getActiveViewer()->fitToPaper();
+  if (app->getActiveViewer()) app->getActiveViewer()->fitToCamera();
 }
 
 //-----------------------------------------------------------------------------

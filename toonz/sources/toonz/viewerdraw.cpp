@@ -582,9 +582,25 @@ TRectD ViewerDraw::getCameraRect() {
 
 //-----------------------------------------------------------------------------
 
-void ViewerDraw::drawPaper(double pixelSize, double scale) {
-  const TRectD rect = TScale(scale) * getCameraRect();
-  drawFrameLines(rect, 2 * pixelSize, 0, TPixel32::Black);
+void ViewerDraw::drawPaper(double pixelSize, const TPointD &scale) {
+  const TRectD r      = TScale(scale.x, scale.y) * getCameraRect();
+  const double length = 22 * pixelSize, width = 2 * pixelSize;
+  const double xs[] = {r.x0, r.x1}, ys[] = {r.y0, r.y1};
+  tglColor(TPixel32(0x1a, 0x1a, 0x1a));
+  for (int i = 0; i < 2; i++)
+    for (int j = 0; j < 2; j++) {
+      const double x = xs[i], y = ys[j], dx = i ? -length : length,
+                   dy = j ? -length : length;
+      tglFillRect(std::min(x, x + dx), y - width * 0.5, std::max(x, x + dx),
+                  y + width * 0.5);
+      tglFillRect(x - width * 0.5, std::min(y, y + dy), x + width * 0.5,
+                  std::max(y, y + dy));
+    }
+}
+
+QColor ViewerDraw::outsideColor() {
+  return Preferences::instance()->getIconTheme() ? QColor(0xa6, 0xa6, 0xa6)
+                                                 : QColor(0x70, 0x70, 0x70);
 }
 
 //-----------------------------------------------------------------------------
@@ -768,39 +784,10 @@ void ViewerDraw::drawCamera(unsigned long flags, double pixelSize) {
 
   TRectD rect = getCameraRect();
 
-  if (cameraRef && !camera3d && !subcamera && isOneBitTheme()) {
+  if (!camera3d && !subcamera && isOneBitTheme()) {
+    // Atrito Studio: the frame of the video
     drawFrameLines(rect.enlarge(1 * pixelSize), 2 * pixelSize, 0,
                    TPixel32(0x1a, 0x1a, 0x1a));
-    return;
-  }
-  if (!cameraRef && !camera3d && !subcamera && isOneBitTheme()) {
-    // Atrito Studio: the frame of the video, black, white and black; what is
-    // left of the paper is a little darker
-    if (AtritoScene::extras().m_paper > 1.001) {
-      glEnable(GL_BLEND);
-      glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-      glColor4ub(0, 0, 0, 26);
-      const double d = std::max(rect.getLx(), rect.getLy()) * 20;
-      tglFillRect(rect.x0 - d, rect.y0 - d, rect.x1 + d, rect.y0);
-      tglFillRect(rect.x0 - d, rect.y1, rect.x1 + d, rect.y1 + d);
-      tglFillRect(rect.x0 - d, rect.y0, rect.x0, rect.y1);
-      tglFillRect(rect.x1, rect.y0, rect.x1 + d, rect.y1);
-      glDisable(GL_BLEND);
-      drawFrameLines(rect.enlarge(1.5 * pixelSize), 3 * pixelSize, 0,
-                     TPixel32::White);
-      drawFrameLines(rect.enlarge(1 * pixelSize), 2 * pixelSize, 0,
-                     TPixel32(0x1a, 0x1a, 0x1a));
-      return;
-    }
-    for (int i = 2; i >= 0; i--) {
-      const double d = 2 * (i + 1) * pixelSize;
-      const TRectD r = rect.enlarge(d), in = rect.enlarge(d - 2 * pixelSize);
-      tglColor(i == 1 ? TPixel32::White : TPixel32::Black);
-      tglFillRect(r.x0, r.y0, r.x1, in.y0);
-      tglFillRect(r.x0, in.y1, r.x1, r.y1);
-      tglFillRect(r.x0, in.y0, in.x0, in.y1);
-      tglFillRect(in.x1, in.y0, r.x1, in.y1);
-    }
     return;
   }
 

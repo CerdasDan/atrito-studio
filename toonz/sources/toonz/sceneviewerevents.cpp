@@ -31,6 +31,7 @@
 #include "tools/toolhandle.h"
 #include "tools/toolcommandids.h"
 #include "tools/atritoperspective.h"
+#include "atritoscene.h"
 #include "tproperty.h"
 #include "tools/cursormanager.h"
 #include "tools/toolcommandids.h"
@@ -963,7 +964,13 @@ void SceneViewer::onPress(const TMouseEvent &event) {
   // POSSIBILE EMBOLO";
   TPointD pos = tool->getMatrix().inv() * winToWorld(m_pos);
 
-  // Atrito Studio: the stroke follows the perspective, unless Alt is pressed
+  // Atrito Studio: one can draw out of the video
+  if (tool->getName() == T_Brush || tool->getName() == T_Geometric ||
+      tool->getName() == T_Fill || tool->getName() == T_PaintBrush ||
+      tool->getName() == T_Type)
+    AtritoScene::growCurrentLevel();
+
+  // the stroke follows the perspective, unless Alt is pressed
   AtritoPerspective::instance()->endStroke();
   if ((m_mouseButton == Qt::LeftButton ||
        (m_tabletEvent && m_tabletState == Touched)) &&

@@ -940,6 +940,15 @@ void TLevelWriterTzl::saveImage(const TImageP &img, const TFrameId &_fid,
 
   TRect sb = ti->getSavebox();
 
+  // Atrito Studio: a new drawing says that it uses all the space, when it is
+  // blank. Writing only what is drawn is much faster
+  if (!isIcon && sb == ti->getRaster()->getBounds()) {
+    TRect drawn;
+    TRop::computeBBox(ti->getRaster(), drawn);
+    const TPoint center(sb.getLx() / 2, sb.getLy() / 2);
+    sb = drawn.isEmpty() ? TRect(center, center) : drawn * sb;
+  }
+
   TINT32 sbx0 = sb.x0, sby0 = sb.y0, sblx = sb.getLx(), sbly = sb.getLy();
   TINT32 buffSize = 0;
 

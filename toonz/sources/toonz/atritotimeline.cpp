@@ -8,6 +8,8 @@
 #include "atritobranding.h"
 #include "atritowidgets.h"
 #include "animationfolder.h"
+#include "atritoscene.h"
+#include "layercolors.h"
 
 // Tnz6 includes
 #include "tapp.h"
@@ -97,8 +99,10 @@ void drawFolderPicture(QPainter &p, const QRect &rect, TXsheet *xsh, int folder,
     static QCache<qint64, QPixmap> cache(600);
     QPixmap *fitted = cache.object(icon.cacheKey());
     if (!fitted) {
-      fitted = new QPixmap(icon.scaled(rect.size(), Qt::KeepAspectRatio,
-                                      Qt::SmoothTransformation));
+      fitted = new QPixmap(
+          AtritoScene::cropToVideo(icon, cell.getSimpleLevel())
+              .scaled(rect.size(), Qt::KeepAspectRatio,
+                      Qt::SmoothTransformation));
       fitted->setDevicePixelRatio(1.0);
       cache.insert(icon.cacheKey(), fitted);
     }
@@ -355,6 +359,7 @@ void XsheetGUI::CellArea::drawTimeline(QPainter &p, const QRect &toBeUpdated) {
     TXshCellColumn *cells =
         source >= 0 ? xsh->getColumn(source)->getCellColumn() : 0;
     if (!cells) continue;
+    const QColor label = LayerColors::get(xsh, col);
 
     int row = r0;
     while (row > 0 && isDrawing(xsh->getCell(row, source)) &&
@@ -380,6 +385,8 @@ void XsheetGUI::CellArea::drawTimeline(QPainter &p, const QRect &toBeUpdated) {
       if (folder) {
         const QRect box(x0, top + 2, x1 - x0, rowHeight - 5);
         const QColor face = current      ? QColor(Qt::white)
+                            : label.isValid()
+                                ? LayerColors::over(label, Qt::white, 0.6)
                             : lightTheme ? look.body
                                          : QColor(0xc9, 0xc9, 0xc9);
         p.fillRect(box, Qt::black);
@@ -405,6 +412,7 @@ void XsheetGUI::CellArea::drawTimeline(QPainter &p, const QRect &toBeUpdated) {
                    missing                 ? QColor(0xc8, 0x3c, 0x3c)
                    : current && lightTheme ? look.ink
                    : current               ? QColor(0xf1, 0xef, 0xe8)
+                   : label.isValid()       ? label
                    : lightTheme            ? look.shade
                                            : QColor(0x7d, 0x7d, 0x7d));
       }
@@ -617,6 +625,12 @@ void XsheetGUI::ColumnArea::drawTimelineNames(QPainter &p,
       p.fillRect(line.adjusted(0, 0, -1, -1), look.light);
       p.fillRect(line.adjusted(1, 1, -1, -1), look.body);
     }
+    const QColor label = LayerColors::get(xsh, col);
+    if (label.isValid()) {
+      // where the cells begin, for the colors to be in a column
+      p.fillRect(QRect(right - 8, top, 8, rowHeight - 1), Qt::black);
+      p.fillRect(QRect(right - 7, top + 1, 7, rowHeight - 3), label);
+    }
 
     QString name = QString::fromStdString(
         xsh->getStageObject(m_viewer->getObjectId(col))->getName());
@@ -647,7 +661,8 @@ void XsheetGUI::ColumnArea::drawTimelineNames(QPainter &p,
     }
     p.setRenderHint(QPainter::Antialiasing, false);
     p.setPen(fg);
-    const QRect area(x, top, right - x - 6, rowHeight - 1);
+    const QRect area(x, top, right - x - (label.isValid() ? 12 : 6),
+                     rowHeight - 1);
     p.drawText(area, Qt::AlignLeft | Qt::AlignVCenter | Qt::TextSingleLine,
                QFontMetrics(p.font())
                    .elidedText(name, Qt::ElideRight, area.width()));

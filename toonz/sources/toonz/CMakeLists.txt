@@ -119,6 +119,7 @@ set(MOC_HEADERS
     xsheetviewer.h
     animationfolder.h
     layerspanel.h
+    layercolors.h
     atritowidgets.h
     atritotimeline.h
     atritopanels.h
@@ -249,6 +250,7 @@ set(SOURCES
     xsheetviewer.cpp
     animationfolder.cpp
     layerspanel.cpp
+    layercolors.cpp
     atritowidgets.cpp
     atritotimeline.cpp
     atritopanels.cpp

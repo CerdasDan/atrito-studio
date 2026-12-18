@@ -35,6 +35,8 @@ class AnimationFolderSync final : public QObject {
   std::map<TXshColumn *, Layer> m_layers;
   // the ones with a timing of their own
   std::map<TXshColumn *, std::vector<TXshCell>> m_looseLayers;
+  // all of them
+  std::map<TXshColumn *, Layer> m_timings;
   TXsheet *m_xsheet;
   bool m_pending, m_running;
   std::vector<std::pair<TFrameId, TFrameId>> m_duplicates;
@@ -51,6 +53,7 @@ public:
 
 private:
   void takeSnapshot();
+  void holdNewDrawing();
   void sync();
 
 private slots:

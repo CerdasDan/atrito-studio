@@ -2615,8 +2615,8 @@ void TCellSelection::pasteCells() {
           if (pref->isNewLevelSizeToCameraSizeEnabled()) {
             ToonzScene *scene = TApp::instance()->getCurrentScene()->getScene();
             TDimensionD camSize = scene->getCurrentCamera()->getSize();
-            w                   = camSize.lx * scene->getPaperScale();
-            h                   = camSize.ly * scene->getPaperScale();
+            w                   = camSize.lx * scene->getPaperScale().x;
+            h                   = camSize.ly * scene->getPaperScale().y;
             dpi                 = scene->getCurrentCamera()->getDpi().x;
             dpiY                = scene->getCurrentCamera()->getDpi().y;
           } else {

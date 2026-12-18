@@ -3,6 +3,8 @@
 
 // Tnz6 includes
 #include "animationfolder.h"
+#include "atritoscene.h"
+#include "layercolors.h"
 #include "atritobranding.h"
 #include "columnselection.h"
 #include "menubarcommandids.h"
@@ -148,6 +150,13 @@ void drawPicture(QPainter &p, const QRect &rect, const QPixmap &picture) {
   QRect target(QPoint(), scaled.size());
   target.moveCenter(rect.center());
   p.drawPixmap(target.topLeft(), scaled);
+}
+
+// The color of the layer, on the left of its picture
+void drawLabel(QPainter &p, const QRect &picture, const QColor &color) {
+  const QRect r(picture.left() - 7, picture.top() - 1, 7, picture.height() + 2);
+  p.fillRect(r, Qt::black);
+  p.fillRect(r.adjusted(1, 1, 0, -1), color);
 }
 
 //-----------------------------------------------------------------------------
@@ -436,8 +445,10 @@ static QPixmap cellPicture(TXsheet *xsh, int col, int frame) {
   if (cell.isEmpty() || cell.getFrameId().isStopFrame()) return QPixmap();
   int type = cell.m_level->getType();
   if (!cell.getSimpleLevel() && type != CHILD_XSHLEVEL) return QPixmap();
-  return IconGenerator::instance()->getIcon(cell.m_level.getPointer(),
-                                            cell.getFrameId(), false);
+  return AtritoScene::cropToVideo(
+      IconGenerator::instance()->getIcon(cell.m_level.getPointer(),
+                                         cell.getFrameId(), false),
+      cell.getSimpleLevel());
 }
 
 // The drawing of the layer, or the ones of the folder put together
@@ -519,6 +530,7 @@ void LayerList::paintEvent(QPaintEvent *) {
     TXshColumn *column  = xsh->getColumn(row.m_col);
     const bool selected = row.m_col == currentCol;
     const QColor fg     = selected ? QColor(Qt::white) : ink;
+    const QColor label  = LayerColors::get(xsh, row.m_col);
 
     if (selected) {
       const QRect line(2, r.top(), width() - 3, r.height());
@@ -529,7 +541,9 @@ void LayerList::paintEvent(QPaintEvent *) {
       if (!selected) {
         p.fillRect(r, look.line);
         p.fillRect(r.adjusted(0, 0, 0, -1), look.light);
-        p.fillRect(r.adjusted(1, 1, 0, -1), look.body);
+        p.fillRect(r.adjusted(1, 1, 0, -1),
+                   label.isValid() ? LayerColors::over(label, look.body, 0.55)
+                                   : look.body);
       }
       const QRect arrow = arrowRect(row);
       Atrito::drawArrow(p, arrow.center(),
@@ -539,6 +553,7 @@ void LayerList::paintEvent(QPaintEvent *) {
       // the layers put together
       const QSize size(40, 29);
       const QRect pictureRect(QPoint(r.left() + 28, r.top() + 7), size);
+      if (label.isValid()) drawLabel(p, pictureRect, label);
       drawPicture(p, pictureRect, QPixmap());
       p.setCompositionMode(QPainter::CompositionMode_Multiply);
       int count = 0;
@@ -576,6 +591,11 @@ void LayerList::paintEvent(QPaintEvent *) {
       if (selected)
         Atrito::drawLamp(
             p, QPoint(r.left() < Indent ? 5 : r.left() - 8, r.center().y()));
+      if (label.isValid() && !selected)
+        p.fillRect(r.adjusted(0, 1, 0, -1),
+                   LayerColors::over(label, look.well, 0.3));
+      if (label.isValid())
+        drawLabel(p, QRect(r.left() + 9 + out, r.top() + 5, 30, 21), label);
       drawPicture(p, QRect(r.left() + 9 + out, r.top() + 5, 30, 21),
                   getPicture(xsh, row.m_col, frame));
       const QRect name   = nameRect(row);
@@ -904,6 +924,8 @@ void LayerList::contextMenuEvent(QContextMenuEvent *e) {
         menu.addAction(commands->getAction(MI_ToggleLooseLayer));
       menu.addSeparator();
     }
+    LayerColors::addMenu(&menu, m_rows[i].m_col);
+    menu.addSeparator();
     menu.addAction(commands->getAction(MI_Group));
     menu.addAction(commands->getAction(MI_Ungroup));
     menu.addSeparator();
@@ -1004,6 +1026,11 @@ LayersPane::LayersPane(QWidget *parent) : QFrame(parent), m_oldOpacity(-1) {
       tr("Ligado, a camada só aparece dentro do desenho da camada de baixo. "
          "Bom para sombra."));
 
+  m_colorBar = new LayerColorBar(m_options);
+  connect(m_colorBar, &LayerColorBar::chosen, this, [](int id) {
+    LayerColors::set(TApp::instance()->getCurrentColumn()->getColumnIndex(),
+                     id);
+  });
   QHBoxLayout *opacityLay = new QHBoxLayout;
   opacityLay->setSpacing(6);
   opacityLay->addWidget(m_opacityLabel, 1);
@@ -1016,6 +1043,8 @@ LayersPane::LayersPane(QWidget *parent) : QFrame(parent), m_oldOpacity(-1) {
   QVBoxLayout *optionsLay = new QVBoxLayout(m_options);
   optionsLay->setContentsMargins(Margin, 8, Margin, Margin);
   optionsLay->setSpacing(4);
+  optionsLay->addWidget(m_colorBar);
+  optionsLay->addSpacing(4);
   optionsLay->addLayout(opacityLay);
   optionsLay->addWidget(m_opacitySlider);
   optionsLay->addSpacing(4);
@@ -1110,6 +1139,8 @@ void LayersPane::refresh() {
       column && (column->getLevelColumn() || column->getFolderColumn()) &&
       !currentXsheet()->isColumnEmpty(column->getIndex());
   m_options->setEnabled(enabled);
+  m_colorBar->setCurrent(
+      enabled ? LayerColors::getOwnId(currentXsheet(), column->getIndex()) : 0);
   m_opacityLabel->setText(
       enabled ? tr("Opacidade de %1")
                     .arg(layerName(currentXsheet(), column->getIndex()))

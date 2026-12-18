@@ -1495,6 +1495,10 @@ void SceneViewer::drawBackground() {
         bgColor = Preferences::instance()->getLevelEditorBoxColor();
       } else
         bgColor = Preferences::instance()->getViewerBgColor();
+      if (hasPaper()) {
+        const QColor outside = ViewerDraw::outsideColor();
+        bgColor = TPixel32(outside.red(), outside.green(), outside.blue());
+      }
     }
     glClearColor(bgColor.r / 255.0f, bgColor.g / 255.0f, bgColor.b / 255.0f,
                  1.0);
@@ -1602,13 +1606,7 @@ void SceneViewer::drawCameraStand() {
   if (m_drawEditingLevel == false && viewClcToggle.getStatus() &&
       !m_drawCameraTest) {
     glPushMatrix();
-    if (hasPaper()) {
-      // the paper stays in its place, whatever the camera does
-      tglMultMatrix(getViewMatrix());
-      const double paper = AtritoScene::extras().m_paper;
-      glScaled(paper, paper, 1);
-    } else
-      tglMultMatrix(m_drawCameraAff);
+    tglMultMatrix(m_drawCameraAff);
     glEnable(GL_BLEND);
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     ViewerDraw::drawColorcard(m_visualSettings.m_colorMask);
@@ -1955,8 +1953,7 @@ void SceneViewer::drawOverlay() {
     glPushMatrix();
     tglMultMatrix(getViewMatrix());
     AtritoPerspective::instance()->drawGuides(
-        TScale(scene->getPaperScale()) *
-            scene->getCurrentCamera()->getStageRect(),
+        TScale(1.25) * scene->getCurrentCamera()->getStageRect(),
         sqrt(tglGetPixelSize2()) * getDevPixRatio());
     glPopMatrix();
   }
@@ -3054,7 +3051,8 @@ void SceneViewer::swapCompared() {
 //-----------------------------------------------------------------------------
 
 void SceneViewer::fitToPaper() {
-  m_fitScale = isCameraView() ? 1 : AtritoScene::extras().m_paper;
+  const TPointD paper = AtritoScene::extras().m_paper;
+  m_fitScale = isCameraView() ? 1 : std::max(paper.x, paper.y);
   m_fitStage = !isCameraView();
   fitToCamera();
   m_fitScale = 1;
@@ -3083,7 +3081,9 @@ void SceneViewer::fitToCamera() {
   if (m_fitStage) cameraAff = getViewMatrix();
 
   QRect viewRect    = rect();
-  TRectD cameraRect = TScale(m_fitScale) * ViewerDraw::getCameraRect();
+  // a little of what is around the video is seen too
+  const double fitScale = m_fitScale == 1 && hasPaper() ? 1.08 : m_fitScale;
+  TRectD cameraRect = TScale(fitScale) * ViewerDraw::getCameraRect();
   // room for the handles of the camera tool
   TTool *tool = TApp::instance()->getCurrentTool()->getTool();
   if (tool && tool->getName() == T_Camera && !isCameraView() && !m_fitStage)

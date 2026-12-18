@@ -3,6 +3,12 @@
 #ifndef ATRITOSCENE_INCLUDED
 #define ATRITOSCENE_INCLUDED
 
+#include "tgeometry.h"
+
+#include <QPixmap>
+
+class TXshSimpleLevel;
+
 #include <QDialog>
 #include <QString>
 
@@ -26,7 +32,8 @@ struct SafeArea {
 };
 
 struct Extras {
-  double m_paper = 1;  // size of the paper, relative to the video
+  // where one can draw, relative to the video
+  TPointD m_paper = TPointD(1, 1);
   SafeArea m_safe;
   QString m_perspective;  // as the perspective tool writes it
 };
@@ -43,7 +50,15 @@ SafeArea safeAreaFor(int width, int height);
 
 //! Gives the current scene more or less paper. The drawings that are already
 //! there grow with it, and never lose anything
-void setPaper(double scale);
+void setPaper(const TPointD &scale);
+//! How much can be drawn out of the video, for a video of that size
+double paperFor(int width, int height, bool big);
+//! Not smaller than the video, nor too much for the memory
+TPointD limitPaper(int width, int height, TPointD paper);
+//! The small picture of a drawing without what is out of the video
+QPixmap cropToVideo(const QPixmap &icon, TXshSimpleLevel *level);
+//! Gives the current level that room, if it was made without it
+void growCurrentLevel();
 
 }  // namespace AtritoScene
 
