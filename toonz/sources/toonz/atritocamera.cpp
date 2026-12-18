@@ -55,6 +55,7 @@
 // Qt includes
 #include <QDateTime>
 #include <QHash>
+#include <QKeyEvent>
 #include <QMenu>
 #include <QMouseEvent>
 #include <QPainter>
@@ -176,17 +177,28 @@ TStageObjectId shakeId() {
              : TStageObjectId::NoneId;
 }
 
+// the camera, or a layer that moves
+TStageObject *objectOf(const TStageObjectId &id) {
+  return id == TStageObjectId::NoneId ? cameraObject()
+                                      : currentXsheet()->getStageObject(id);
+}
+
 class Change {
   QString m_name;
 
 public:
-  Change(const QString &name) : m_name(name) { AtritoCamera::beginChange(); }
+  Change(const QString &name,
+         const TStageObjectId &id = TStageObjectId::NoneId)
+      : m_name(name) {
+    AtritoCamera::beginChange(id);
+  }
   ~Change() { AtritoCamera::endChange(m_name); }
 };
 
 // The two ends of the movement that goes through the frame
-bool spanAt(int frame, int &k0, int &k1) {
-  const std::set<int> keys = AtritoCamera::keys();
+bool spanAt(int frame, int &k0, int &k1,
+            const TStageObjectId &id = TStageObjectId::NoneId) {
+  const std::set<int> keys = AtritoCamera::keys(id);
   if (keys.size() < 2) return false;
   auto it = keys.upper_bound(frame);
   if (it == keys.begin()) it++;
@@ -196,10 +208,11 @@ bool spanAt(int frame, int &k0, int &k1) {
   return true;
 }
 
-void setSpanEase(int k0, int k1, AtritoCamera::Ease ease) {
+void setSpanEase(int k0, int k1, AtritoCamera::Ease ease,
+                 const TStageObjectId &id = TStageObjectId::NoneId) {
   static const double outs[] = {0, 50, 80, 0}, ins[] = {0, 50, 0, 80};
   for (TStageObject::Channel channel : Channels) {
-    TDoubleParam *param = cameraObject()->getParam(channel);
+    TDoubleParam *param = objectOf(id)->getParam(channel);
     const int a = param->getClosestKeyframe(k0),
               b = param->getClosestKeyframe(k1);
     if (a < 0 || b < 0 || a == b) continue;
@@ -291,52 +304,129 @@ TRectD frameRect() {
 
 //-----------------------------------------------------------------------------
 
-std::set<int> keys() {
+std::set<int> keys(const TStageObjectId &id) {
   std::set<int> frames;
+  TStageObject *object = objectOf(id);
+  if (!object) return frames;
   TStageObject::KeyframeMap map;
-  cameraObject()->getKeyframes(map);
+  object->getKeyframes(map);
   for (const auto &item : map) frames.insert(item.first);
   return frames;
 }
 
-void addKey(int frame) {
-  const std::set<int> before = keys();
-  if (before.count(frame) && cameraObject()->isFullKeyframe(frame)) return;
-  Change change(QObject::tr("Marcar posição da câmera"));
+void addKey(int frame, const TStageObjectId &id) {
+  const std::set<int> before = keys(id);
+  if (before.count(frame) && objectOf(id)->isFullKeyframe(frame)) return;
+  Change change(id == TStageObjectId::NoneId
+                    ? QObject::tr("Marcar posição da câmera")
+                    : QObject::tr("Marcar posição"),
+                id);
   // a position in the middle of a movement keeps its kind on both sides
   const bool inside = !before.empty() && frame > *before.begin() &&
                       frame < *before.rbegin();
-  const Ease kind = inside ? ease(frame) : theLastEase;
-  cameraObject()->setKeyframeWithoutUndo(frame);
-  const std::set<int> after = keys();
+  const Ease kind = inside ? ease(frame, id) : theLastEase;
+  objectOf(id)->setKeyframeWithoutUndo(frame);
+  const std::set<int> after = keys(id);
   auto it                   = after.find(frame);
   if (it == after.end()) return;
-  if (it != after.begin()) setSpanEase(*std::prev(it), frame, kind);
-  if (std::next(it) != after.end()) setSpanEase(frame, *std::next(it), kind);
+  if (it != after.begin()) setSpanEase(*std::prev(it), frame, kind, id);
+  if (std::next(it) != after.end())
+    setSpanEase(frame, *std::next(it), kind, id);
 }
 
-void removeKey(int frame) {
-  if (!keys().count(frame)) return;
-  Change change(QObject::tr("Tirar posição da câmera"));
-  cameraObject()->removeKeyframeWithoutUndo(frame);
+void removeKey(int frame, const TStageObjectId &id) {
+  if (!keys(id).count(frame)) return;
+  Change change(id == TStageObjectId::NoneId
+                    ? QObject::tr("Tirar posição da câmera")
+                    : QObject::tr("Tirar posição"),
+                id);
+  objectOf(id)->removeKeyframeWithoutUndo(frame);
 }
 
-bool moveKey(int from, int to) {
-  if (from == to || to < 0 || keys().count(to) || !keys().count(from))
+void removeAllKeys(const TStageObjectId &id) {
+  const std::set<int> frames = keys(id);
+  if (frames.empty()) return;
+  Change change(id == TStageObjectId::NoneId
+                    ? QObject::tr("Tirar o movimento da câmera")
+                    : QObject::tr("Tirar o movimento"),
+                id);
+  TStageObject *object = objectOf(id);
+  // it stays where it was in the first position
+  const int first = *frames.begin();
+  std::vector<double> values;
+  for (TStageObject::Channel channel : Channels)
+    values.push_back(object->getParam(channel, first));
+  for (int frame : frames) object->removeKeyframeWithoutUndo(frame);
+  int i = 0;
+  for (TStageObject::Channel channel : Channels)
+    object->getParam(channel)->setDefaultValue(values[i++]);
+}
+
+bool moveKey(int from, int to, const TStageObjectId &id) {
+  const std::set<int> frames = keys(id);
+  if (from == to || to < 0 || frames.count(to) || !frames.count(from))
     return false;
-  Change change(QObject::tr("Mudar posição da câmera de quadro"));
-  std::set<int> frames;
-  frames.insert(from);
-  return cameraObject()->moveKeyframes(frames, to - from);
+  Change change(id == TStageObjectId::NoneId
+                    ? QObject::tr("Mudar posição da câmera de quadro")
+                    : QObject::tr("Mudar posição de quadro"),
+                id);
+  std::set<int> moved;
+  moved.insert(from);
+  return objectOf(id)->moveKeyframes(moved, to - from);
 }
 
-void holdUntil(int frame) {
-  const std::set<int> frames = keys();
+void holdUntil(int frame, const TStageObjectId &id) {
+  const std::set<int> frames = keys(id);
   auto it                    = frames.lower_bound(frame);
   if (it == frames.begin()) return;  // nothing before: it is already still
-  const Position still = position(*--it);
-  Change change(QObject::tr("Segurar a câmera parada"));
-  setPosition(frame, still);
+  const int before = *--it;
+  if (id == TStageObjectId::NoneId) {
+    const Position still = position(before);
+    Change change(QObject::tr("Segurar a câmera parada"));
+    setPosition(frame, still);
+    return;
+  }
+  Change change(QObject::tr("Segurar parado"), id);
+  TStageObject *object = objectOf(id);
+  std::vector<double> values;
+  for (TStageObject::Channel channel : Channels)
+    values.push_back(object->getParam(channel, before));
+  addKey(frame, id);
+  int i = 0;
+  for (TStageObject::Channel channel : Channels)
+    object->getParam(channel)->setValue(frame, values[i++]);
+}
+
+bool isStill(int k0, int k1, const TStageObjectId &id) {
+  TStageObject *object = objectOf(id);
+  for (TStageObject::Channel channel : Channels)
+    if (std::abs(object->getParam(channel, k0) -
+                 object->getParam(channel, k1)) > 1e-4)
+      return false;
+  return true;
+}
+
+TStageObjectId laneId() {
+  TTool *tool = TApp::instance()->getCurrentTool()->getTool();
+  if (!tool || tool->getName() != "T_Move") return TStageObjectId::NoneId;
+  const TStageObjectId id = TApp::instance()->getCurrentObject()->getObjectId();
+  TXsheet *xsh            = currentXsheet();
+  if (!id.isColumn() || !xsh->getColumn(id.getIndex())) return id.NoneId;
+  TXshColumn *column = xsh->getColumn(id.getIndex());
+  if (!column->getLevelColumn() && !column->isAnimationFolder())
+    return TStageObjectId::NoneId;
+  return id;
+}
+
+int theSelectedKey = -1;
+
+void deleteSelected() {
+  const TStageObjectId id = laneId();
+  if (keys(id).count(theSelectedKey))
+    removeKey(theSelectedKey, id);
+  else
+    removeAllKeys(id);
+  theSelectedKey = -1;
 }
 
 //-----------------------------------------------------------------------------
@@ -437,10 +527,10 @@ void frameLayer(int frame) {
 
 //-----------------------------------------------------------------------------
 
-Ease ease(int frame) {
+Ease ease(int frame, const TStageObjectId &id) {
   int k0, k1;
-  if (!spanAt(frame, k0, k1)) return theLastEase;
-  TDoubleParam *param = cameraObject()->getParam(TStageObject::T_X);
+  if (!spanAt(frame, k0, k1, id)) return theLastEase;
+  TDoubleParam *param = objectOf(id)->getParam(TStageObject::T_X);
   const int a         = param->getClosestKeyframe(k0),
             b         = param->getClosestKeyframe(k1);
   if (a < 0 || b < 0) return Linear;
@@ -451,12 +541,12 @@ Ease ease(int frame) {
                                                                    : Linear;
 }
 
-void setEase(int frame, Ease ease) {
+void setEase(int frame, Ease ease, const TStageObjectId &id) {
   theLastEase = ease;
   int k0, k1;
-  if (!spanAt(frame, k0, k1)) return;
-  Change change(QObject::tr("Movimento da câmera"));
-  setSpanEase(k0, k1, ease);
+  if (!spanAt(frame, k0, k1, id)) return;
+  Change change(QObject::tr("Movimento"), id);
+  setSpanEase(k0, k1, ease, id);
 }
 
 //-----------------------------------------------------------------------------
@@ -621,6 +711,24 @@ const TPixel32 Dark(0x1a, 0x1a, 0x1a), Lit(0xed, 0xff, 0x00);
 class HandlesTool : public TTool {
 public:
   HandlesTool(const std::string &name) : TTool(name) {}
+
+  static bool isDelete(QEvent *e) {
+    if (e->type() != QEvent::ShortcutOverride && e->type() != QEvent::KeyPress)
+      return false;
+    QKeyEvent *key = static_cast<QKeyEvent *>(e);
+    return key->modifiers() == Qt::NoModifier &&
+           (key->key() == Qt::Key_Delete || key->key() == Qt::Key_Backspace);
+  }
+  bool isEventAcceptable(QEvent *e) override {
+    return isDelete(e) &&
+           !AtritoCamera::keys(AtritoCamera::laneId()).empty();
+  }
+  bool keyDown(QKeyEvent *e) override {
+    if (!isDelete(e) || AtritoCamera::keys(AtritoCamera::laneId()).empty())
+      return false;
+    AtritoCamera::deleteSelected();
+    return true;
+  }
 
 protected:
   // Lines as wide as asked in pixels, whatever the graphics card allows
@@ -1156,12 +1264,15 @@ CameraLane::CameraLane(XsheetViewer *viewer)
     , m_dragged(-1)
     , m_hover(-1) {
   setMouseTracking(true);
+  setFocusPolicy(Qt::ClickFocus);
 }
 
 bool CameraLane::isNeeded() {
   TTool *tool = TApp::instance()->getCurrentTool()->getTool();
   if (tool && tool->getName() == T_Camera) return true;
-  return currentXsheet() && !AtritoCamera::keys().empty();
+  if (!currentXsheet()) return false;
+  if (AtritoCamera::laneId() != TStageObjectId::NoneId) return true;
+  return !AtritoCamera::keys().empty();
 }
 
 int CameraLane::headerWidth() const { return m_viewer->getTimelineHeaderWidth(); }
@@ -1179,7 +1290,7 @@ int CameraLane::frameAt(int x) const {
 
 int CameraLane::keyAt(const QPoint &pos) const {
   if (pos.x() < headerWidth()) return -1;
-  for (int key : AtritoCamera::keys())
+  for (int key : AtritoCamera::keys(AtritoCamera::laneId()))
     if (std::abs(pos.x() - xOf(key + 0.5)) <= 11) return key;
   return -1;
 }
@@ -1194,17 +1305,14 @@ void CameraLane::paintEvent(QPaintEvent *) {
   p.fillRect(rect(), look.well);
   p.fillRect(0, height() - 1, width(), 1, look.line);
 
-  const std::set<int> keys = AtritoCamera::keys();
+  const TStageObjectId id  = AtritoCamera::laneId();
+  const bool isCamera      = id == TStageObjectId::NoneId;
+  const std::set<int> keys = AtritoCamera::keys(id);
   p.setClipRect(header, 0, width() - header, height());
   if (keys.size() > 1) {
     auto next = keys.begin();
     for (auto it = next++; next != keys.end(); it = next++) {
-      const Position a = AtritoCamera::position(*it),
-                     b = AtritoCamera::position(*next);
-      const bool still = std::abs(a.m_x - b.m_x) < 1e-4 &&
-                         std::abs(a.m_y - b.m_y) < 1e-4 &&
-                         std::abs(a.m_zoom - b.m_zoom) < 1e-4 &&
-                         std::abs(a.m_angle - b.m_angle) < 1e-4;
+      const bool still = AtritoCamera::isStill(*it, *next, id);
       const int x0 = xOf(*it + 0.5), x1 = xOf(*next + 0.5);
       if (still)
         p.fillRect(x0, middle - 1, x1 - x0, 3, look.shade);
@@ -1218,7 +1326,10 @@ void CameraLane::paintEvent(QPaintEvent *) {
     p.drawText(QRect(header + (keys.empty() ? 12 : 12), 0, width(), height() - 1),
                Qt::AlignVCenter | Qt::AlignLeft,
                keys.empty()
-                   ? tr("Mova a câmera para marcar a primeira posição")
+                   ? (isCamera ? tr("Mova a câmera para marcar a primeira "
+                                    "posição")
+                               : tr("Mova a camada para marcar a primeira "
+                                    "posição"))
                    : QString());
   }
   // the current frame
@@ -1232,6 +1343,12 @@ void CameraLane::paintEvent(QPaintEvent *) {
     const int shown = key == m_pressed && m_dragged >= 0 ? m_dragged : key;
     const QPoint c(xOf(shown + 0.5), middle);
     const int size = key == m_hover || key == m_pressed ? 13 : 12;
+    // the one that Del takes out
+    if (key == AtritoCamera::theSelectedKey && m_dragged < 0)
+      for (int i = -size - 3; i <= size + 3; i++) {
+        const int half = size + 3 - std::abs(i);
+        p.fillRect(c.x() - half, c.y() + i, 2 * half + 1, 1, Atrito::Yellow);
+      }
     // a diamond, in steps
     for (int i = -size; i <= size; i++) {
       const int half = size - std::abs(i);
@@ -1246,7 +1363,8 @@ void CameraLane::paintEvent(QPaintEvent *) {
   p.setClipping(false);
 
   TTool *tool       = TApp::instance()->getCurrentTool()->getTool();
-  const bool active = tool && tool->getName() == T_Camera;
+  const bool active =
+      tool && (tool->getName() == T_Camera || tool->getName() == "T_Move");
   const QRect name(0, 0, header - 1, height() - 1);
   p.fillRect(name, active ? QColor(Qt::black) : look.shade);
   if (active)
@@ -1258,13 +1376,22 @@ void CameraLane::paintEvent(QPaintEvent *) {
   p.fillRect(header - 1, 0, 1, height(), Qt::black);
   const QColor fg = active ? QColor(Qt::white) : look.ink;
   if (active) Atrito::drawLamp(p, QPoint(13, middle));
-  p.drawPixmap(24, middle - 10, Atrito::pixelIcon("camera", fg, 1));
   QFont font = Atrito::textFont(15);
   font.setBold(true);
   p.setFont(font);
   p.setPen(fg);
-  p.drawText(QRect(52, 0, header - 56, height() - 1),
-             Qt::AlignVCenter | Qt::AlignLeft, tr("Câmera"));
+  if (isCamera) {
+    p.drawPixmap(24, middle - 10, Atrito::pixelIcon("camera", fg, 1));
+    p.drawText(QRect(52, 0, header - 56, height() - 1),
+               Qt::AlignVCenter | Qt::AlignLeft, tr("Câmera"));
+  } else {
+    const QString name = tr("Mover: %1").arg(QString::fromStdString(
+        currentXsheet()->getStageObject(id)->getName()));
+    const QRect area(24, 0, header - 28, height() - 1);
+    p.drawText(area, Qt::AlignVCenter | Qt::AlignLeft,
+               QFontMetrics(font).elidedText(name, Qt::ElideRight,
+                                             area.width()));
+  }
 }
 
 //-----------------------------------------------------------------------------
@@ -1272,10 +1399,12 @@ void CameraLane::paintEvent(QPaintEvent *) {
 void CameraLane::mousePressEvent(QMouseEvent *e) {
   if (e->button() != Qt::LeftButton) return;
   TTool *tool = TApp::instance()->getCurrentTool()->getTool();
-  if (!tool || tool->getName() != T_Camera)
+  if (!tool ||
+      (tool->getName() != T_Camera && tool->getName() != "T_Move"))
     CommandManager::instance()->execute(T_Camera);
   if (e->pos().x() < headerWidth()) return;
-  m_pressed = keyAt(e->pos());
+  m_pressed                    = keyAt(e->pos());
+  AtritoCamera::theSelectedKey = m_pressed;
   m_dragged = -1;
   TApp::instance()->getCurrentFrame()->setFrame(
       m_pressed >= 0 ? m_pressed : std::max(0, frameAt(e->pos().x())));
@@ -1304,8 +1433,11 @@ void CameraLane::mouseMoveEvent(QMouseEvent *e) {
 void CameraLane::mouseReleaseEvent(QMouseEvent *) {
   const int from = m_pressed, to = m_dragged;
   m_pressed = m_dragged = -1;
-  if (from >= 0 && to >= 0 && AtritoCamera::moveKey(from, to))
+  if (from >= 0 && to >= 0 &&
+      AtritoCamera::moveKey(from, to, AtritoCamera::laneId())) {
+    AtritoCamera::theSelectedKey = to;
     TApp::instance()->getCurrentFrame()->setFrame(to);
+  }
   update();
 }
 
@@ -1313,30 +1445,62 @@ void CameraLane::contextMenuEvent(QContextMenuEvent *e) {
   const int key = keyAt(e->pos());
   const int frame =
       key >= 0 ? key : std::max(0, frameAt(e->pos().x()));
+  const TStageObjectId id = AtritoCamera::laneId();
   QMenu menu(this);
   QAction *add    = key < 0 ? menu.addAction(tr("Marcar posição aqui")) : nullptr;
   QAction *hold   = menu.addAction(tr("Segurar parada até aqui"));
-  QAction *remove = key >= 0 ? menu.addAction(tr("Tirar esta posição")) : nullptr;
+  QAction *remove =
+      key >= 0 ? menu.addAction(tr("Tirar esta posição") + "\tDel") : nullptr;
+  QAction *removeAll =
+      AtritoCamera::keys(id).empty()
+          ? nullptr
+          : menu.addAction(id == TStageObjectId::NoneId
+                               ? tr("Tirar todo o movimento da câmera")
+                               : tr("Tirar todo o movimento"));
   QMenu *kinds    = menu.addMenu(tr("Movimento"));
   const QString names[] = {tr("Constante"), tr("Suave"), tr("Começa devagar"),
                            tr("Termina devagar")};
   for (int i = 0; i < 4; i++) {
     QAction *action = kinds->addAction(names[i]);
     action->setCheckable(true);
-    action->setChecked(AtritoCamera::ease(frame) == i);
+    action->setChecked(AtritoCamera::ease(frame, id) == i);
     action->setData(i);
   }
-  kinds->setEnabled(AtritoCamera::keys().size() > 1);
+  kinds->setEnabled(AtritoCamera::keys(id).size() > 1);
   QAction *chosen = menu.exec(e->globalPos());
   if (!chosen) return;
   if (chosen == add)
-    AtritoCamera::addKey(frame);
+    AtritoCamera::addKey(frame, id);
   else if (chosen == hold)
-    AtritoCamera::holdUntil(frame);
+    AtritoCamera::holdUntil(frame, id);
   else if (chosen == remove)
-    AtritoCamera::removeKey(frame);
+    AtritoCamera::removeKey(frame, id);
+  else if (chosen == removeAll)
+    AtritoCamera::removeAllKeys(id);
   else
-    AtritoCamera::setEase(frame, (AtritoCamera::Ease)chosen->data().toInt());
+    AtritoCamera::setEase(frame, (AtritoCamera::Ease)chosen->data().toInt(),
+                          id);
+}
+
+// Del takes out the selected position, or all of them
+bool CameraLane::event(QEvent *e) {
+  if (e->type() == QEvent::ShortcutOverride) {
+    QKeyEvent *key = static_cast<QKeyEvent *>(e);
+    if (key->key() == Qt::Key_Delete || key->key() == Qt::Key_Backspace) {
+      e->accept();
+      return true;
+    }
+  }
+  return QWidget::event(e);
+}
+
+void CameraLane::keyPressEvent(QKeyEvent *e) {
+  if (e->key() == Qt::Key_Delete || e->key() == Qt::Key_Backspace) {
+    AtritoCamera::deleteSelected();
+    update();
+    return;
+  }
+  QWidget::keyPressEvent(e);
 }
 
 void CameraLane::leaveEvent(QEvent *) {

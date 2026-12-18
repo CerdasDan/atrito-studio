@@ -131,4 +131,10 @@ private slots:
   void onBlendClicked();
 };
 
+//! Atrito Studio: the eye of the layers, also in the timeline
+void drawLayerEye(QPainter &p, const QRect &rect, const QColor &color,
+                  bool open);
+//! Shows or hides the layer
+void toggleLayerEye(int col);
+
 #endif  // LAYERSPANEL_INCLUDED

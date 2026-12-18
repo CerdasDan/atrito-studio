@@ -6,6 +6,7 @@
 #include <QWidget>
 
 class AtritoButton;
+class QRect;
 class QLabel;
 class QToolButton;
 
@@ -35,5 +36,8 @@ private slots:
   void refresh();
   void onRateClicked();
 };
+
+//! Where the eye of a layer is, among the names of the timeline
+QRect timelineEyeRect(int width, int top, int rowHeight, bool hasColor);
 
 #endif  // ATRITOTIMELINE_INCLUDED

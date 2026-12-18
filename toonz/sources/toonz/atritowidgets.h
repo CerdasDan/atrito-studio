@@ -134,4 +134,22 @@ protected:
   void paintEvent(QPaintEvent *) override;
 };
 
+//=============================================================================
+// Dragging the empty parts of a panel scrolls it, as on a phone: who draws
+// with a pen does not need the wheel of the mouse
+
+class QScrollBar;
+
+class PenScroller final : public QObject {
+  QScrollBar *m_bar = nullptr;
+  int m_startY = 0, m_startValue = 0;
+  bool m_scrolling = false;
+
+public:
+  static void install();
+
+protected:
+  bool eventFilter(QObject *, QEvent *) override;
+};
+
 #endif  // ATRITOWIDGETS_INCLUDED
